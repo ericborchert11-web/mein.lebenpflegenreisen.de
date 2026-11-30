@@ -116,6 +116,11 @@
           punkt('sitzwachen.html', 'sitzwachen', 'Sitzwachen') +
           punkt('schichtplaner.html', 'schichtplaner', 'Reisen') +
           punkt('abrechnung.html', 'abrechnung', 'Abrechnung') +
+          // Eigener Punkt, nicht unter "Mein Konto": Die Unterlagen der
+          // Versammlungen gehoeren dem Verein, nicht dem eigenen Konto. Wer
+          // nicht Mitglied ist, bekommt auf der Seite einen Hinweis — die
+          // Pruefung selbst steckt in der Datenbank.
+          punkt('versammlungen.html', 'versammlungen', 'Versammlungen &amp; Protokolle') +
           gruppe('Mein Konto',
             ['compliance', 'schulung', 'praeferenzen', 'anleitungen', 'profil'],
             punkt('mein-compliance.html', 'compliance', 'Unterlagen') +
@@ -161,14 +166,15 @@
           // Nachschlagewerk fuer alle drei Sparten, nicht Teil einer davon.
           punkt('admin-playbook.html', 'playbook', 'Playbook') +
           gruppe('Menschen',
-            ['admin', 'mitglieder', 'ehrenamt-interesse', 'onboarding-admin', 'termine-admin'],
+            ['admin', 'mitglieder', 'ehrenamt-interesse', 'onboarding-admin', 'termine-admin', 'versammlungen-admin', 'versammlungen'],
             punkt('admin-mitwirkende.html', 'admin', 'Mitwirkende') +
             punkt('admin-mitglieder.html', 'mitglieder', 'Mitglieder') +
             punkt('admin-ehrenamt-interesse.html', 'ehrenamt-interesse', 'Interessenten') +
             // Zahl am Eintrag: wie viele Bewerbende gerade auf den Verein warten.
             punkt('admin-onboarding.html', 'onboarding-admin', 'Onboarding',
                   ' <span id="nav-onboarding-zahl" class="nav-badge" hidden></span>') +
-            punkt('admin-termine.html', 'termine-admin', 'Termine'),
+            punkt('admin-termine.html', 'termine-admin', 'Termine') +
+            punkt('admin-versammlungen.html', 'versammlungen-admin', 'Versammlungen'),
             zahl) +
           gruppe('Einsätze',
             ['sitzwachen-admin', 'meldungen', 'kunden', 'kliniken-admin', 'reisen-admin', 'jahreskalender'],

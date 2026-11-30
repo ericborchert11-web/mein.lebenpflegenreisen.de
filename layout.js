@@ -166,7 +166,7 @@
           // Nachschlagewerk fuer alle drei Sparten, nicht Teil einer davon.
           punkt('admin-playbook.html', 'playbook', 'Playbook') +
           gruppe('Menschen',
-            ['admin', 'mitglieder', 'ehrenamt-interesse', 'onboarding-admin', 'termine-admin', 'versammlungen-admin', 'versammlungen'],
+            ['admin', 'mitglieder', 'ehrenamt-interesse', 'onboarding-admin', 'termine-admin', 'versammlungen-admin'],
             punkt('admin-mitwirkende.html', 'admin', 'Mitwirkende') +
             punkt('admin-mitglieder.html', 'mitglieder', 'Mitglieder') +
             punkt('admin-ehrenamt-interesse.html', 'ehrenamt-interesse', 'Interessenten') +

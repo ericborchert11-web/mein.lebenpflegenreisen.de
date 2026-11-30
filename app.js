@@ -8925,13 +8925,27 @@
       const { data, error } = await client.from('versammlung_dokumente').delete().eq('id', eintrag.id).select('id');
       if (error) return { ok: false, error: error.message };
       if (!data || !data.length) return { ok: false, error: 'Nicht entfernt.' };
-      // Die aktuelle Fassung aus der Ablage nehmen, damit keine falsche Datei
-      // im Archiv liegen bleibt. Aeltere Fassungen bleiben, wie im Archiv ueblich.
+      // Der Eintrag war nie freigegeben (die Datenbank laesst sonst kein
+      // Loeschen zu) — also auch keine seiner Fassungen. Die ganze Kette aus
+      // der Ablage nehmen, damit keine falsche Datei im Archiv liegen bleibt.
+      // Erst die Kette einsammeln, dann loeschen: beim Loeschen setzt die
+      // Datenbank replaced_by der Vorgaenger auf NULL, danach waere sie weg.
       const d = eintrag.dokument;
       if (d && d.id) {
-        const del = await client.from('association_documents').delete().eq('id', d.id).select('id');
-        if (!del.error && del.data && del.data.length && d.storage_path) {
-          await client.storage.from(DOK_BUCKET).remove([d.storage_path]);
+        const kette = [{ id: d.id, storage_path: d.storage_path }];
+        for (let i = 0; i < kette.length && i < 50; i++) {
+          const vor = await client.from('association_documents')
+            .select('id, storage_path').eq('replaced_by', kette[i].id);
+          if (vor.error) break;
+          (vor.data || []).forEach(x => kette.push(x));
+        }
+        // Vom neuesten zum aeltesten. Haengt eine Fassung woanders (z. B. an
+        // einem Foerderantrag), scheitert ihr Loeschen still und sie bleibt.
+        for (const f of kette) {
+          const del = await client.from('association_documents').delete().eq('id', f.id).select('id');
+          if (!del.error && del.data && del.data.length && f.storage_path) {
+            await client.storage.from(DOK_BUCKET).remove([f.storage_path]);
+          }
         }
       }
       return { ok: true };

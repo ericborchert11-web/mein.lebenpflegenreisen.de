@@ -6801,10 +6801,13 @@
    * bisherigen ist. Die alte Zeile bleibt stehen und zeigt per replaced_by auf
    * die neue. Eine Datei wird nie ueberschrieben.
    */
-  async function foerderDokumentSpeichern({ datei, category, title, document_date, valid_until, drive_url, note, ersetzt } = {}) {
+  async function foerderDokumentSpeichern({ datei, category, title, document_date, valid_until, drive_url, note, ersetzt, maxMb } = {}) {
+    // maxMb: Versammlungsunterlagen duerfen bis 50 MB (Bucket-Limit seit CQ2),
+    // die Nachweismappe bleibt bei ihren 20 MB.
+    const grenzeMb = maxMb || 20;
     if (!category || !String(title || '').trim()) return { ok: false, error: 'Kategorie und Titel sind Pflicht.' };
     if (!datei && !String(drive_url || '').trim()) return { ok: false, error: 'Bitte eine Datei wählen oder einen Drive-Link angeben.' };
-    if (datei && datei.size > 20 * 1024 * 1024) return { ok: false, error: 'Die Datei ist größer als 20 MB.' };
+    if (datei && datei.size > grenzeMb * 1024 * 1024) return { ok: false, error: 'Die Datei ist größer als ' + grenzeMb + ' MB.' };
     try {
       const client = await sb();
       let version = 1, alt = null;
@@ -8710,6 +8713,245 @@
     }
   }
 
+  // ── Versammlungen & Protokolle ─────────────────────────────────────────
+  // Die Dateien liegen in der bestehenden Ablage (association_documents +
+  // privater Bucket vereinsdokumente). versammlung_dokumente verweist auf die
+  // AKTUELLE Fassung. Wer was sehen darf, entscheidet die Datenbank (Migration
+  // CQ/CQ2): Mitglieder lesen nur ueber versammlungen_mitglieder(), Dateien nur
+  // ueber kurzlebige signierte Adressen, und nur wenn Versammlung UND Dokument
+  // freigegeben sind. Neu Hochgeladenes und Ersetztes ist immer Entwurf.
+
+  const VERSAMMLUNG_TYPEN = [
+    ['protokoll', 'Protokoll'],
+    ['praesentation', 'Präsentation'],
+    ['kassenbericht', 'Kassenbericht'],
+    ['kassenpruefung', 'Bericht der Kassenprüfung'],
+    ['einladung', 'Einladung'],
+    ['tagesordnung', 'Tagesordnung'],
+    ['sonstiges', 'Sonstiges']
+  ];
+  const VERSAMMLUNG_MAX_MB = 50;
+  const VERSAMMLUNG_LINK_SEKUNDEN = 300;
+
+  function versammlungTypText(typ) {
+    const t = VERSAMMLUNG_TYPEN.find(x => x[0] === typ);
+    return t ? t[1] : 'Dokument';
+  }
+
+  function _istPdf(datei) {
+    return !!datei && (datei.type === 'application/pdf' || /\.pdf$/i.test(datei.name || ''));
+  }
+
+  // Manche Geraete liefern bei PDFs keinen Dateityp mit; der Bucket nimmt aber
+  // nur application/pdf an.
+  function _alsPdfDatei(datei) {
+    if (datei.type === 'application/pdf') return datei;
+    return new File([datei], datei.name || 'dokument.pdf', { type: 'application/pdf' });
+  }
+
+  async function versammlungenMitglieder() {
+    try {
+      const { data, error } = await (await sb()).rpc('versammlungen_mitglieder');
+      if (error) {
+        if (error.code === '42501') return { ok: false, keinZugang: true, error: 'Dieser Bereich ist für Vereinsmitglieder.' };
+        return { ok: false, error: error.message };
+      }
+      return { ok: true, versammlungen: Array.isArray(data) ? data : [] };
+    } catch(e) {
+      console.error('[LPR] versammlungenMitglieder:', e);
+      return { ok: false, error: 'Netzwerkfehler.' };
+    }
+  }
+
+  /** Signierte Adresse, 5 Minuten gueltig. Mit dateiname = als Download. */
+  async function versammlungDateiAdresse(pfad, dateiname) {
+    try {
+      const opt = dateiname ? { download: dateiname } : undefined;
+      const { data, error } = await (await sb()).storage.from(DOK_BUCKET)
+        .createSignedUrl(pfad, VERSAMMLUNG_LINK_SEKUNDEN, opt);
+      if (error || !data) return { ok: false, error: 'Die Datei kann gerade nicht geöffnet werden.' };
+      return { ok: true, url: data.signedUrl };
+    } catch(e) {
+      console.error('[LPR] versammlungDateiAdresse:', e);
+      return { ok: false, error: 'Netzwerkfehler.' };
+    }
+  }
+
+  async function versammlungenAdmin() {
+    try {
+      const { data, error } = await (await sb())
+        .from('versammlungen')
+        .select('*, dokumente:versammlung_dokumente(*, dokument:association_documents(id, title, storage_path, version, created_at))')
+        .order('datum', { ascending: false });
+      if (error) return { ok: false, error: error.message, versammlungen: [] };
+      (data || []).forEach(v => (v.dokumente || []).sort((a, b) =>
+        (a.sortierung - b.sortierung) || String(a.hochgeladen_am).localeCompare(String(b.hochgeladen_am))));
+      return { ok: true, versammlungen: data || [] };
+    } catch(e) {
+      console.error('[LPR] versammlungenAdmin:', e);
+      return { ok: false, error: 'Netzwerkfehler.', versammlungen: [] };
+    }
+  }
+
+  async function versammlungSpeichern({ id, datum, titel, art, ort, termin_id } = {}) {
+    if (!datum) return { ok: false, error: 'Bitte ein Datum angeben.' };
+    if (String(titel || '').trim().length < 3) return { ok: false, error: 'Bitte einen Titel angeben.' };
+    const zeile = {
+      datum, titel: String(titel).trim(), art: art === 'ausserordentlich' ? 'ausserordentlich' : 'ordentlich',
+      ort: String(ort || '').trim() || null, termin_id: termin_id || null
+    };
+    try {
+      const client = await sb();
+      const q = id
+        ? client.from('versammlungen').update(zeile).eq('id', id).select().single()
+        : client.from('versammlungen').insert(zeile).select().single();
+      const { data, error } = await q;
+      if (error) return { ok: false, error: error.message };
+      return { ok: true, versammlung: data };
+    } catch(e) {
+      console.error('[LPR] versammlungSpeichern:', e);
+      return { ok: false, error: 'Netzwerkfehler.' };
+    }
+  }
+
+  async function versammlungStatusSetzen(id, status) {
+    try {
+      const { data, error } = await (await sb()).from('versammlungen')
+        .update({ status }).eq('id', id).select('id, status');
+      if (error) return { ok: false, error: error.message };
+      if (!data || !data.length) return { ok: false, error: 'Nicht gespeichert (keine Berechtigung?).' };
+      return { ok: true };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
+  async function versammlungLoeschen(id) {
+    try {
+      const { data, error } = await (await sb()).from('versammlungen').delete().eq('id', id).select('id');
+      if (error) {
+        if (/foreign key|violates/i.test(error.message)) return { ok: false, error: 'Erst alle Dokumente entfernen.' };
+        return { ok: false, error: error.message };
+      }
+      if (!data || !data.length) return { ok: false, error: 'Nicht gelöscht.' };
+      return { ok: true };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
+  function _archivTitel(versammlung, typ) {
+    return versammlungTypText(typ) + ' – ' + versammlung.titel + ' (' +
+      String(versammlung.datum).split('-').reverse().join('.') + ')';
+  }
+
+  /** PDF in die Ablage legen und der Versammlung zuordnen (als Entwurf). */
+  async function versammlungDokumentHochladen({ versammlung, datei, typ, statushinweis, sortierung } = {}) {
+    if (!versammlung) return { ok: false, error: 'Keine Versammlung gewählt.' };
+    if (!datei) return { ok: false, error: 'Bitte eine PDF-Datei wählen.' };
+    if (!_istPdf(datei)) return { ok: false, error: 'Bitte nur PDF-Dateien hochladen.' };
+    const t = VERSAMMLUNG_TYPEN.find(x => x[0] === typ) ? typ : 'sonstiges';
+    const r = await foerderDokumentSpeichern({
+      datei: _alsPdfDatei(datei),
+      category: t === 'protokoll' ? 'protokoll_mv' : 'versammlung',
+      title: _archivTitel(versammlung, t),
+      document_date: versammlung.datum,
+      maxMb: VERSAMMLUNG_MAX_MB
+    });
+    if (!r.ok) return r;
+    try {
+      const client = await sb();
+      const { data, error } = await client.from('versammlung_dokumente').insert({
+        versammlung_id: versammlung.id,
+        dokument_id: r.dokument.id,
+        typ: t,
+        statushinweis: String(statushinweis || '').trim() || null,
+        sortierung: Number.isFinite(+sortierung) ? +sortierung : 100
+      }).select().single();
+      if (error) {
+        // Sonst bliebe die Datei als Waise in der Ablage.
+        await client.from('association_documents').delete().eq('id', r.dokument.id);
+        if (r.dokument.storage_path) await client.storage.from(DOK_BUCKET).remove([r.dokument.storage_path]);
+        return { ok: false, error: error.message };
+      }
+      return { ok: true, eintrag: data };
+    } catch(e) {
+      console.error('[LPR] versammlungDokumentHochladen:', e);
+      return { ok: false, error: 'Netzwerkfehler.' };
+    }
+  }
+
+  /**
+   * Neue Datei an die Stelle der alten: die Ablage bekommt eine neue Fassung
+   * (die alte bleibt fuer den Vorstand im Archiv), der Eintrag zeigt auf die
+   * neue und ist danach wieder Entwurf.
+   */
+  async function versammlungDokumentErsetzen(eintrag, versammlung, datei) {
+    if (!datei) return { ok: false, error: 'Bitte eine PDF-Datei wählen.' };
+    if (!_istPdf(datei)) return { ok: false, error: 'Bitte nur PDF-Dateien hochladen.' };
+    const r = await foerderDokumentSpeichern({
+      datei: _alsPdfDatei(datei),
+      category: eintrag.typ === 'protokoll' ? 'protokoll_mv' : 'versammlung',
+      title: _archivTitel(versammlung, eintrag.typ),
+      document_date: versammlung.datum,
+      ersetzt: eintrag.dokument_id,
+      maxMb: VERSAMMLUNG_MAX_MB
+    });
+    if (!r.ok) return r;
+    try {
+      const { data, error } = await (await sb()).from('versammlung_dokumente')
+        .update({ dokument_id: r.dokument.id }).eq('id', eintrag.id).select('id, status');
+      if (error) return { ok: false, error: 'Neue Fassung liegt in der Ablage, aber die Zuordnung schlug fehl: ' + error.message };
+      if (!data || !data.length) return { ok: false, error: 'Zuordnung nicht gespeichert.' };
+      return { ok: true, warnung: r.warnung };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
+  async function versammlungDokumentAendern(id, felder) {
+    const erlaubt = {};
+    ['typ', 'statushinweis', 'sortierung', 'status'].forEach(k => {
+      if (felder && Object.prototype.hasOwnProperty.call(felder, k)) erlaubt[k] = felder[k];
+    });
+    if ('statushinweis' in erlaubt) erlaubt.statushinweis = String(erlaubt.statushinweis || '').trim() || null;
+    try {
+      const { data, error } = await (await sb()).from('versammlung_dokumente')
+        .update(erlaubt).eq('id', id).select('id');
+      if (error) return { ok: false, error: error.message };
+      if (!data || !data.length) return { ok: false, error: 'Nicht gespeichert (keine Berechtigung?).' };
+      return { ok: true };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
+  /** Nur fuer Entwuerfe, die nie freigegeben waren (prueft auch die Datenbank). */
+  async function versammlungDokumentEntfernen(eintrag) {
+    try {
+      const client = await sb();
+      const { data, error } = await client.from('versammlung_dokumente').delete().eq('id', eintrag.id).select('id');
+      if (error) return { ok: false, error: error.message };
+      if (!data || !data.length) return { ok: false, error: 'Nicht entfernt.' };
+      // Der Eintrag war nie freigegeben (die Datenbank laesst sonst kein
+      // Loeschen zu) — also auch keine seiner Fassungen. Die ganze Kette aus
+      // der Ablage nehmen, damit keine falsche Datei im Archiv liegen bleibt.
+      // Erst die Kette einsammeln, dann loeschen: beim Loeschen setzt die
+      // Datenbank replaced_by der Vorgaenger auf NULL, danach waere sie weg.
+      const d = eintrag.dokument;
+      if (d && d.id) {
+        const kette = [{ id: d.id, storage_path: d.storage_path }];
+        for (let i = 0; i < kette.length && i < 50; i++) {
+          const vor = await client.from('association_documents')
+            .select('id, storage_path').eq('replaced_by', kette[i].id);
+          if (vor.error) break;
+          (vor.data || []).forEach(x => kette.push(x));
+        }
+        // Vom neuesten zum aeltesten. Haengt eine Fassung woanders (z. B. an
+        // einem Foerderantrag), scheitert ihr Loeschen still und sie bleibt.
+        for (const f of kette) {
+          const del = await client.from('association_documents').delete().eq('id', f.id).select('id');
+          if (!del.error && del.data && del.data.length && f.storage_path) {
+            await client.storage.from(DOK_BUCKET).remove([f.storage_path]);
+          }
+        }
+      }
+      return { ok: true };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
   global.LPR = {
     // Der fertig eingerichtete Supabase-Client. Seiten, die selbst an der
     // Auth-Schicht arbeiten (passwort-neu.html), brauchen ihn direkt —
@@ -8740,6 +8982,12 @@
     getOnboardingUebersicht, onboardingSetzen, mitgliedsantragEntscheiden, onboardingAbschliessen,
     getMitgliedsantragVorstand,
     listTerminDateien, addTerminDatei, deleteTerminDatei, uploadTerminDatei,
+    // Versammlungen & Protokolle
+    VERSAMMLUNG_TYPEN, VERSAMMLUNG_MAX_MB, versammlungTypText,
+    versammlungenMitglieder, versammlungDateiAdresse,
+    versammlungenAdmin, versammlungSpeichern, versammlungStatusSetzen, versammlungLoeschen,
+    versammlungDokumentHochladen, versammlungDokumentErsetzen, versammlungDokumentAendern,
+    versammlungDokumentEntfernen,
     terminPunktEinreichen, setTerminPunktStatus, listTerminPunkte,
     interessentUebernehmen, interessentEinladen, getEhrenamtQuellen, meinEinladungslink,
     // Präferenzen — Vorstand

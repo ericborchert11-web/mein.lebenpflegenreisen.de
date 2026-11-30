@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1A3A2A">
+<title>Versammlungen · Admin · Leben Pflegen Reisen e.V.</title>
+<meta name="robots" content="noindex, nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+.va-wrap { max-width: 980px; margin: 28px auto 60px; padding: 0 18px; }
+.va-karte { background:#fff; border:1px solid #E4E2DC; border-radius:14px; padding:18px; margin-bottom:16px; }
+.va-kopf { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-start; justify-content:space-between; }
+.va-datum { font-weight:800; color:var(--green-deep); font-size:19px; }
+.va-titel { font-weight:600; margin:2px 0; }
+.va-mini { font-size:13px; color:#5B6660; }
+.va-status { display:inline-block; font-size:12.5px; font-weight:700; border-radius:999px; padding:3px 10px; white-space:nowrap; }
+.va-status.entwurf { background:#F1EFE7; color:#5B6660; }
+.va-status.freigegeben { background:#E7F3E9; color:#2E7D32; }
+.va-sicht { font-size:12.5px; font-weight:700; }
+.va-sicht.ja { color:#2E7D32; }
+.va-sicht.nein { color:#9B6A00; }
+.va-aktionen { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.va-aktionen .btn { padding:8px 14px; font-size:14px; }
+.va-dok { border-top:1px solid #EFEDE6; padding:14px 0; }
+.va-dok-kopf { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; }
+.va-dok-typ { font-weight:700; color:var(--green-deep); }
+.va-hinweis { display:inline-block; background:#FFF4D6; color:#6B4E00; border:1px solid #F0DC9C;
+              border-radius:6px; padding:2px 8px; font-size:13.5px; }
+.va-feld { display:block; margin-bottom:12px; }
+.va-feld span { display:block; font-size:13.5px; font-weight:700; color:#5B6660; margin-bottom:4px; }
+.va-feld input, .va-feld select { width:100%; padding:10px 12px; border:1px solid #CFCBBF; border-radius:10px; font:inherit; background:#fff; box-sizing:border-box; }
+.va-reihe { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); }
+.va-neu { background:#F7F6F1; border-radius:12px; padding:14px; margin-top:12px; }
+.va-neu h3 { margin:0 0 10px; font-size:15px; color:var(--green-deep); }
+.va-meldung { border-radius:10px; padding:12px 14px; margin:0 0 14px; font-size:14.5px; }
+.va-meldung.warn { background:#FFF8E1; border:1px solid #F0E0A8; }
+.va-meldung.gut { background:#E7F3E9; border:1px solid #BFE3C6; }
+.va-erklaer { background:#F7F6F1; border-left:4px solid var(--lime); border-radius:10px; padding:12px 14px;
+              font-size:14px; line-height:1.55; margin:0 0 18px; }
+.btn-klein-gefahr { color:#9B2C2C !important; }
+</style>
+</head>
+<body>
+<main class="va-wrap" id="main">
+  <h1 style="font-size:var(--fs-h2);margin:0 0 6px;color:var(--green-deep);">Versammlungen</h1>
+  <p style="margin:0 0 12px;color:var(--muted);font-size:14.5px;max-width:72ch;">
+    Protokolle, Präsentationen und Berichte der Mitgliederversammlungen für die Mitglieder.
+    <a href="versammlungen.html">So sehen es die Mitglieder →</a>
+  </p>
+  <div class="va-erklaer">
+    Alles Hochgeladene ist zuerst <strong>Entwurf</strong> und für Mitglieder unsichtbar.
+    Mitglieder sehen ein Dokument erst, wenn <strong>die Versammlung und das Dokument</strong>
+    freigegeben sind. Wird eine Datei ersetzt, ist sie wieder Entwurf. Nur PDF, höchstens 50 MB.
+  </div>
+
+  <div id="va-meldung" role="status"></div>
+
+  <div class="va-karte">
+    <div class="va-kopf">
+      <h2 style="margin:0;font-size:18px;color:var(--green-deep);">Neue Versammlung</h2>
+      <button type="button" class="btn btn-primary" id="va-neu-auf">Versammlung anlegen</button>
+    </div>
+    <form id="va-form" hidden style="margin-top:14px;">
+      <input type="hidden" id="va-id">
+      <label class="va-feld"><span>Zum Termin (optional, füllt Datum, Titel und Ort vor)</span>
+        <select id="va-termin"><option value="">— kein Termin —</option></select></label>
+      <div class="va-reihe">
+        <label class="va-feld"><span>Datum</span><input type="date" id="va-datum" required></label>
+        <label class="va-feld"><span>Art</span>
+          <select id="va-art"><option value="ordentlich">ordentlich</option><option value="ausserordentlich">außerordentlich</option></select></label>
+      </div>
+      <label class="va-feld"><span>Titel</span><input type="text" id="va-titel" maxlength="200" required placeholder="Ordentliche Mitgliederversammlung"></label>
+      <label class="va-feld"><span>Ort (optional)</span><input type="text" id="va-ort" maxlength="200"></label>
+      <div class="va-aktionen">
+        <button type="submit" class="btn btn-primary" id="va-speichern">Speichern</button>
+        <button type="button" class="btn btn-ghost" id="va-abbrechen">Abbrechen</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="va-liste"><p class="va-mini">Wird geladen …</p></div>
+</main>
+
+<script src="app.js?v20261130w"></script>
+<script src="layout.js"></script>
+<script>
+'use strict';
+LPR_Layout.init({ page: 'versammlungen-admin' });
+if (!LPR.requireRole('admin', 'login.html?next=admin-versammlungen.html')) throw new Error('kein Zugriff');
+
+const $ = id => document.getElementById(id);
+// LPR_Layout.escapeHtml maskiert KEINE Anfuehrungszeichen — diese Fassung schon.
+function esc(x) {
+  return String(x == null ? '' : x)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+const MONATE = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const WOCHENTAGE = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+function langesDatum(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  return WOCHENTAGE[d.getDay()] + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()] + ' ' + d.getFullYear();
+}
+function kurzZeit(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return d.toLocaleDateString('de-DE') + ' ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
+function melde(text, gut) {
+  $('va-meldung').innerHTML = text ? '<div class="va-meldung ' + (gut ? 'gut' : 'warn') + '">' + esc(text) + '</div>' : '';
+  if (text) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+let liste = [];
+let termine = [];
+let bearbeiteDok = null;   // id des Dokuments mit offenem Bearbeiten-Formular
+let scharf = null;         // Knopf, der auf die zweite Bestaetigung wartet
+
+function typOptionen(aktuell) {
+  return LPR.VERSAMMLUNG_TYPEN.map(t =>
+    '<option value="' + esc(t[0]) + '"' + (t[0] === aktuell ? ' selected' : '') + '>' + esc(t[1]) + '</option>').join('');
+}
+
+function render() {
+  if (!liste.length) {
+    $('va-liste').innerHTML = '<div class="va-karte"><p class="va-mini" style="margin:0;">Noch keine Versammlung angelegt.</p></div>';
+    return;
+  }
+  $('va-liste').innerHTML = liste.map(v => {
+    const doks = v.dokumente || [];
+    const sichtbar = doks.filter(d => v.status === 'freigegeben' && d.status === 'freigegeben').length;
+    return '<section class="va-karte" data-v="' + esc(v.id) + '">' +
+      '<div class="va-kopf"><div>' +
+        '<div class="va-datum">' + esc(langesDatum(v.datum)) + '</div>' +
+        '<div class="va-titel">' + esc(v.titel) + '</div>' +
+        '<div class="va-mini">' + (v.art === 'ausserordentlich' ? 'außerordentlich' : 'ordentlich') +
+          (v.ort ? ' · ' + esc(v.ort) : '') + '</div>' +
+      '</div><div>' +
+        '<span class="va-status ' + esc(v.status) + '">' + (v.status === 'freigegeben' ? 'freigegeben' : 'Entwurf') + '</span>' +
+        '<div class="va-sicht ' + (sichtbar ? 'ja' : 'nein') + '" style="margin-top:6px;">' +
+          (sichtbar ? 'Mitglieder sehen ' + sichtbar + ' Dokument' + (sichtbar === 1 ? '' : 'e') : 'Für Mitglieder unsichtbar') + '</div>' +
+      '</div></div>' +
+      '<div class="va-aktionen">' +
+        (v.status === 'freigegeben'
+          ? '<button type="button" class="btn btn-ghost" data-akt="v-zurueck">Versammlung zurückziehen</button>'
+          : '<button type="button" class="btn btn-primary" data-akt="v-frei">Versammlung freigeben</button>') +
+        '<button type="button" class="btn btn-ghost" data-akt="v-bearbeiten">Bearbeiten</button>' +
+        (!doks.length && !v.freigegeben_am ? '<button type="button" class="btn btn-ghost btn-klein-gefahr" data-akt="v-loeschen">Löschen</button>' : '') +
+      '</div>' +
+      doks.map((d, i) => dokZeile(v, d, i, doks.length)).join('') +
+      '<div class="va-neu">' +
+        '<h3>Dokument hinzufügen</h3>' +
+        '<div class="va-reihe">' +
+          '<label class="va-feld"><span>Art des Dokuments</span><select data-neu="typ">' + typOptionen('protokoll') + '</select></label>' +
+          '<label class="va-feld"><span>Statushinweis (optional)</span><input type="text" data-neu="hinweis" maxlength="200" placeholder="z. B. Vorabfassung, noch nicht unterzeichnet"></label>' +
+        '</div>' +
+        '<label class="va-feld"><span>PDF-Datei</span><input type="file" data-neu="datei" accept="application/pdf,.pdf"></label>' +
+        '<button type="button" class="btn btn-primary" data-akt="d-hochladen">Hochladen (als Entwurf)</button>' +
+      '</div>' +
+    '</section>';
+  }).join('');
+}
+
+function dokZeile(v, d, i, anzahl) {
+  const f = d.dokument || {};
+  const sichtbar = v.status === 'freigegeben' && d.status === 'freigegeben';
+  const offen = bearbeiteDok === d.id;
+  return '<div class="va-dok" data-d="' + esc(d.id) + '">' +
+    '<div class="va-dok-kopf">' +
+      '<span class="va-dok-typ">' + esc(LPR.versammlungTypText(d.typ)) + '</span>' +
+      (d.statushinweis ? '<span class="va-hinweis">' + esc(d.statushinweis) + '</span>' : '') +
+      '<span class="va-status ' + esc(d.status) + '">' + (d.status === 'freigegeben' ? 'freigegeben' : 'Entwurf') + '</span>' +
+      '<span class="va-sicht ' + (sichtbar ? 'ja' : 'nein') + '">' + (sichtbar ? 'sichtbar' : 'unsichtbar') + '</span>' +
+    '</div>' +
+    '<div class="va-mini" style="margin-top:4px;">Fassung ' + esc(f.version || 1) + ', hochgeladen ' + esc(kurzZeit(d.hochgeladen_am)) +
+      (d.freigegeben_am ? ' · zuletzt freigegeben ' + esc(kurzZeit(d.freigegeben_am)) : '') + '</div>' +
+    '<div class="va-aktionen">' +
+      '<button type="button" class="btn btn-ghost" data-akt="d-ansehen">Ansehen</button>' +
+      (d.status === 'freigegeben'
+        ? '<button type="button" class="btn btn-ghost" data-akt="d-zurueck">Zurückziehen</button>'
+        : '<button type="button" class="btn btn-primary" data-akt="d-frei">Freigeben</button>') +
+      '<button type="button" class="btn btn-ghost" data-akt="d-ersetzen">Datei ersetzen</button>' +
+      '<input type="file" accept="application/pdf,.pdf" data-ersetzen hidden>' +
+      '<button type="button" class="btn btn-ghost" data-akt="d-bearbeiten">Art/Hinweis ändern</button>' +
+      (i > 0 ? '<button type="button" class="btn btn-ghost" data-akt="d-hoch" aria-label="nach oben">↑</button>' : '') +
+      (i < anzahl - 1 ? '<button type="button" class="btn btn-ghost" data-akt="d-runter" aria-label="nach unten">↓</button>' : '') +
+      (!d.freigegeben_am ? '<button type="button" class="btn btn-ghost btn-klein-gefahr" data-akt="d-entfernen">Entfernen</button>' : '') +
+    '</div>' +
+    (offen ?
+      '<div class="va-neu">' +
+        '<div class="va-reihe">' +
+          '<label class="va-feld"><span>Art des Dokuments</span><select data-edit="typ">' + typOptionen(d.typ) + '</select></label>' +
+          '<label class="va-feld"><span>Statushinweis</span><input type="text" data-edit="hinweis" maxlength="200" value="' + esc(d.statushinweis || '') + '"></label>' +
+        '</div>' +
+        '<div class="va-aktionen"><button type="button" class="btn btn-primary" data-akt="d-edit-speichern">Speichern</button>' +
+        '<button type="button" class="btn btn-ghost" data-akt="d-edit-abbrechen">Abbrechen</button></div>' +
+      '</div>' : '') +
+  '</div>';
+}
+
+async function laden() {
+  const r = await LPR.versammlungenAdmin();
+  if (!r.ok) { $('va-liste').innerHTML = ''; melde('Laden fehlgeschlagen: ' + r.error); return; }
+  liste = r.versammlungen;
+  render();
+}
+
+// Zwei Schritte statt confirm(): der erste Klick macht den Knopf "scharf".
+function bestaetigt(knopf, frage) {
+  if (scharf === knopf) { scharf = null; return true; }
+  if (scharf) { scharf.textContent = scharf.dataset.alt; }
+  knopf.dataset.alt = knopf.textContent;
+  knopf.textContent = frage;
+  scharf = knopf;
+  return false;
+}
+
+async function warte(knopf, fn) {
+  const alt = knopf.textContent;
+  knopf.disabled = true; knopf.textContent = 'Einen Moment …';
+  try { return await fn(); } finally { knopf.disabled = false; knopf.textContent = alt; }
+}
+
+// ── Formular Versammlung ──────────────────────────────────────────────
+function formAuf(v) {
+  $('va-form').hidden = false;
+  $('va-id').value = v ? v.id : '';
+  $('va-datum').value = v ? v.datum : '';
+  $('va-titel').value = v ? v.titel : '';
+  $('va-art').value = v ? v.art : 'ordentlich';
+  $('va-ort').value = v ? (v.ort || '') : '';
+  $('va-termin').value = v && v.termin_id ? v.termin_id : '';
+  $('va-speichern').textContent = v ? 'Änderungen speichern' : 'Speichern';
+  $('va-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+$('va-neu-auf').addEventListener('click', () => formAuf(null));
+$('va-abbrechen').addEventListener('click', () => { $('va-form').hidden = true; });
+$('va-termin').addEventListener('change', () => {
+  const t = termine.find(x => x.id === $('va-termin').value);
+  if (!t) return;
+  if (!$('va-datum').value) $('va-datum').value = t.datum;
+  if (!$('va-titel').value) $('va-titel').value = t.titel;
+  if (!$('va-ort').value && t.ort) $('va-ort').value = t.ort;
+  if (/au(ss|ß)erordentlich/i.test(t.titel || '')) $('va-art').value = 'ausserordentlich';
+});
+$('va-form').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const r = await warte($('va-speichern'), () => LPR.versammlungSpeichern({
+    id: $('va-id').value || null, datum: $('va-datum').value, titel: $('va-titel').value,
+    art: $('va-art').value, ort: $('va-ort').value, termin_id: $('va-termin').value || null
+  }));
+  if (!r.ok) { melde(r.error); return; }
+  $('va-form').hidden = true;
+  melde($('va-id').value ? 'Gespeichert.' : 'Versammlung angelegt (Entwurf). Jetzt die Dokumente hochladen.', true);
+  await laden();
+});
+
+// ── Aktionen in der Liste ─────────────────────────────────────────────
+$('va-liste').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-akt]');
+  if (!b) return;
+  const sec = b.closest('section[data-v]');
+  const v = liste.find(x => x.id === sec.dataset.v);
+  const zeile = b.closest('[data-d]');
+  const d = zeile ? (v.dokumente || []).find(x => x.id === zeile.dataset.d) : null;
+  const akt = b.dataset.akt;
+  if (scharf && scharf !== b) { scharf.textContent = scharf.dataset.alt; scharf = null; }
+  let r = null;
+
+  if (akt === 'v-frei' || akt === 'v-zurueck') {
+    if (akt === 'v-zurueck' && !bestaetigt(b, 'Wirklich zurückziehen?')) return;
+    r = await warte(b, () => LPR.versammlungStatusSetzen(v.id, akt === 'v-frei' ? 'freigegeben' : 'entwurf'));
+    if (r.ok) melde(akt === 'v-frei'
+      ? 'Versammlung freigegeben. Mitglieder sehen alle Dokumente, die ebenfalls freigegeben sind.'
+      : 'Versammlung zurückgezogen — für Mitglieder unsichtbar.', true);
+  } else if (akt === 'v-bearbeiten') {
+    formAuf(v); return;
+  } else if (akt === 'v-loeschen') {
+    if (!bestaetigt(b, 'Wirklich löschen?')) return;
+    r = await warte(b, () => LPR.versammlungLoeschen(v.id));
+    if (r.ok) melde('Versammlung gelöscht.', true);
+  } else if (akt === 'd-hochladen') {
+    const box = b.closest('.va-neu');
+    const datei = box.querySelector('[data-neu="datei"]').files[0];
+    const maxNr = Math.max(0, ...(v.dokumente || []).map(x => x.sortierung || 0));
+    r = await warte(b, () => LPR.versammlungDokumentHochladen({
+      versammlung: v, datei,
+      typ: box.querySelector('[data-neu="typ"]').value,
+      statushinweis: box.querySelector('[data-neu="hinweis"]').value,
+      sortierung: maxNr + 10
+    }));
+    if (r.ok) melde('Hochgeladen als Entwurf. Zum Veröffentlichen „Freigeben“ drücken.', true);
+  } else if (akt === 'd-ansehen') {
+    const fenster = window.open('', '_blank');
+    const a = await LPR.versammlungDateiAdresse(d.dokument && d.dokument.storage_path, null);
+    if (!a.ok) { if (fenster) fenster.close(); melde(a.error); return; }
+    if (fenster) fenster.location.href = a.url; else location.href = a.url;
+    return;
+  } else if (akt === 'd-frei' || akt === 'd-zurueck') {
+    if (akt === 'd-zurueck' && !bestaetigt(b, 'Wirklich zurückziehen?')) return;
+    r = await warte(b, () => LPR.versammlungDokumentAendern(d.id, { status: akt === 'd-frei' ? 'freigegeben' : 'entwurf' }));
+    if (r.ok) melde(akt === 'd-frei'
+      ? (v.status === 'freigegeben' ? 'Dokument freigegeben — Mitglieder sehen es jetzt.' : 'Dokument freigegeben. Sichtbar wird es, sobald auch die Versammlung freigegeben ist.')
+      : 'Dokument zurückgezogen — für Mitglieder unsichtbar.', true);
+  } else if (akt === 'd-ersetzen') {
+    const input = zeile.querySelector('input[data-ersetzen]');
+    input.onchange = async () => {
+      const datei = input.files[0];
+      if (!datei) return;
+      const rr = await warte(b, () => LPR.versammlungDokumentErsetzen(d, v, datei));
+      if (!rr.ok) { melde(rr.error); return; }
+      melde('Datei ersetzt. Die neue Fassung ist Entwurf — bitte prüfen und „Freigeben“ drücken.' +
+        (rr.warnung ? ' Hinweis: ' + rr.warnung : ''), true);
+      await laden();
+    };
+    input.click();
+    return;
+  } else if (akt === 'd-bearbeiten') {
+    bearbeiteDok = d.id; render(); return;
+  } else if (akt === 'd-edit-abbrechen') {
+    bearbeiteDok = null; render(); return;
+  } else if (akt === 'd-edit-speichern') {
+    r = await warte(b, () => LPR.versammlungDokumentAendern(d.id, {
+      typ: zeile.querySelector('[data-edit="typ"]').value,
+      statushinweis: zeile.querySelector('[data-edit="hinweis"]').value
+    }));
+    if (r.ok) { bearbeiteDok = null; melde('Gespeichert.', true); }
+  } else if (akt === 'd-hoch' || akt === 'd-runter') {
+    const doks = (v.dokumente || []).slice();
+    const i = doks.indexOf(d), j = akt === 'd-hoch' ? i - 1 : i + 1;
+    [doks[i], doks[j]] = [doks[j], doks[i]];
+    for (let k = 0; k < doks.length; k++) {
+      if (doks[k].sortierung !== (k + 1) * 10) {
+        const rr = await LPR.versammlungDokumentAendern(doks[k].id, { sortierung: (k + 1) * 10 });
+        if (!rr.ok) { melde(rr.error); break; }
+      }
+    }
+    r = { ok: true };
+  } else if (akt === 'd-entfernen') {
+    if (!bestaetigt(b, 'Wirklich entfernen?')) return;
+    r = await warte(b, () => LPR.versammlungDokumentEntfernen(d));
+    if (r.ok) melde('Entwurf entfernt.', true);
+  }
+  if (r && !r.ok) { melde(r.error); return; }
+  await laden();
+});
+
+LPR.listVereinsTermine().then(r => {
+  if (!r || !r.ok) return;
+  termine = r.termine || [];
+  $('va-termin').innerHTML = '<option value="">— kein Termin —</option>' + termine.map(t =>
+    '<option value="' + esc(t.id) + '">' + esc(t.datum.split('-').reverse().join('.') + ' · ' + t.titel) + '</option>').join('');
+});
+laden();
+</script>
+</body>
+</html>

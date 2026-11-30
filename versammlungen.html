@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#1A3A2A">
+<title>Versammlungen &amp; Protokolle · Leben Pflegen Reisen e.V.</title>
+<meta name="robots" content="noindex, nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+.vs-wrap { max-width: 760px; margin: 28px auto 60px; padding: 0 18px; }
+.vs-kopf h1 { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800;
+              font-size: 30px; line-height: 1.15; color: var(--green); margin: 0 0 10px; }
+.vs-kopf p { margin: 0 0 14px; color: #3A423A; font-size: 17px; line-height: 1.6; }
+.vs-intern { background: #F7F6F1; border-left: 4px solid var(--lime); border-radius: 10px;
+             padding: 14px 16px; font-size: 16px; line-height: 1.55; color: #3A423A; margin: 0 0 26px; }
+.vs-intern strong { color: var(--green); }
+
+.vs-karte { background: #fff; border: 1px solid #E0DACE; border-radius: var(--radius);
+            padding: 20px 18px; margin-bottom: 18px; }
+.vs-datum { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800;
+            font-size: 22px; color: var(--green); margin: 0 0 4px; }
+.vs-titel { font-size: 17px; font-weight: 600; color: #3A423A; margin: 0 0 4px; }
+.vs-ort { font-size: 15.5px; color: var(--muted); margin: 0 0 14px; }
+
+.vs-dok { border-top: 1px solid #ECE7DC; padding: 16px 0 4px; }
+.vs-dok:first-of-type { border-top: 0; }
+.vs-dok-typ { font-size: 18px; font-weight: 700; color: var(--green); margin: 0 0 6px; }
+.vs-status { display: inline-block; font-size: 15px; font-weight: 600; line-height: 1.4;
+             background: #FFF4D6; color: #6B4E00; border: 1px solid #F0DC9C;
+             padding: 5px 10px; border-radius: 7px; margin: 0 0 10px; }
+.vs-knoepfe { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.vs-btn { flex: 1 1 140px; min-height: 48px; padding: 12px 16px; border-radius: 10px;
+          font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; text-align: center; }
+.vs-btn-sehen { background: var(--green); color: #fff; border: 2px solid var(--green); }
+.vs-btn-laden { background: #fff; color: var(--green); border: 2px solid #C7D2C7; }
+.vs-btn:disabled { opacity: .6; cursor: wait; }
+.vs-btn:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
+
+.vs-leer { background: #fff; border: 1px dashed #CFC8B8; border-radius: var(--radius);
+           padding: 26px 20px; text-align: center; font-size: 17px; line-height: 1.6; color: #3A423A; }
+.vs-leer strong { display: block; font-size: 19px; color: var(--green); margin-bottom: 6px; }
+.vs-meldung { background: #FDECEA; border: 1px solid #F3C2BC; color: #7A2318; border-radius: 10px;
+              padding: 14px 16px; font-size: 16px; line-height: 1.5; margin-bottom: 18px; }
+.vs-laden { color: var(--muted); font-size: 16px; }
+</style>
+</head>
+<body>
+<main>
+<div class="vs-wrap">
+
+  <div class="vs-kopf">
+    <h1>Versammlungen &amp; Protokolle</h1>
+    <p>Hier findest du die Unterlagen unserer Mitgliederversammlungen: Protokolle,
+      Präsentationen und Berichte. So kannst du nachlesen, was besprochen und beschlossen
+      wurde, auch wenn du nicht dabei sein konntest.</p>
+  </div>
+
+  <div class="vs-intern">
+    <strong>Nur für Mitglieder.</strong> Diese Unterlagen sind vereinsintern. Bitte gib sie
+    nicht weiter.
+  </div>
+
+  <div id="vs-meldung" role="alert"></div>
+  <div id="vs-liste" aria-live="polite"><p class="vs-laden">Unterlagen werden geladen …</p></div>
+
+</div>
+</main>
+
+<script src="app.js?v20261130w"></script>
+<script src="layout.js"></script>
+<script>
+'use strict';
+LPR_Layout.init({ page: 'versammlungen' });
+
+(function () {
+  const s = LPR.getSession();
+  if (!s) { location.href = 'login.html?next=versammlungen.html'; return; }
+
+  const $ = id => document.getElementById(id);
+  function esc(x) {
+    return String(x == null ? '' : x)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  const MONATE = ['Januar','Februar','März','April','Mai','Juni','Juli','August',
+                  'September','Oktober','November','Dezember'];
+  const WOCHENTAGE = ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+  function langesDatum(iso) {
+    // Mittags ansetzen: um Mitternacht verschiebt die Zeitzone das Datum.
+    const d = new Date(iso + 'T12:00:00');
+    return WOCHENTAGE[d.getDay()] + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  function dateiname(datum, typ) {
+    const t = LPR.versammlungTypText(typ)
+      .replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss')
+      .replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    return 'Mitgliederversammlung-' + datum + '-' + t + '.pdf';
+  }
+  function melde(text) {
+    $('vs-meldung').innerHTML = text ? '<div class="vs-meldung">' + esc(text) + '</div>' : '';
+  }
+
+  // Keine Klinik und niemand im Onboarding: die Datenbank lehnt ohnehin ab,
+  // hier gibt es nur den freundlichen Satz statt einer Fehlermeldung.
+  const keinMitglied = s.role === 'klinik' || (s.role === 'ehrenamt' && s.status === 'pending');
+  if (keinMitglied) {
+    $('vs-liste').innerHTML = '<div class="vs-leer"><strong>Nur für Vereinsmitglieder</strong>' +
+      'Diesen Bereich sehen Mitglieder von Leben Pflegen Reisen e. V.</div>';
+    return;
+  }
+
+  let daten = [];
+
+  function zeige() {
+    if (!daten.length) {
+      $('vs-liste').innerHTML = '<div class="vs-leer"><strong>Noch keine Unterlagen</strong>' +
+        'Sobald die Unterlagen einer Versammlung bereitstehen, findest du sie hier.</div>';
+      return;
+    }
+    $('vs-liste').innerHTML = daten.map((v, vi) =>
+      '<section class="vs-karte" aria-labelledby="vs-v' + vi + '">' +
+        '<h2 class="vs-datum" id="vs-v' + vi + '">' + esc(langesDatum(v.datum)) + '</h2>' +
+        '<p class="vs-titel">' + esc(v.titel) + '</p>' +
+        (v.ort ? '<p class="vs-ort">' + esc(v.ort) + '</p>' : '<p class="vs-ort"></p>') +
+        (v.dokumente && v.dokumente.length ? v.dokumente.map((d, di) =>
+          '<div class="vs-dok">' +
+            '<h3 class="vs-dok-typ">' + esc(LPR.versammlungTypText(d.typ)) + '</h3>' +
+            (d.statushinweis ? '<div class="vs-status">' + esc(d.statushinweis) + '</div>' : '') +
+            '<div class="vs-knoepfe">' +
+              '<button type="button" class="vs-btn vs-btn-sehen" data-v="' + vi + '" data-d="' + di + '" data-art="sehen"' +
+                ' aria-label="' + esc(LPR.versammlungTypText(d.typ)) + ' ansehen">Ansehen</button>' +
+              '<button type="button" class="vs-btn vs-btn-laden" data-v="' + vi + '" data-d="' + di + '" data-art="laden"' +
+                ' aria-label="' + esc(LPR.versammlungTypText(d.typ)) + ' herunterladen">Herunterladen</button>' +
+            '</div>' +
+          '</div>').join('')
+        : '<p class="vs-ort">Die Unterlagen folgen.</p>') +
+      '</section>').join('');
+  }
+
+  $('vs-liste').addEventListener('click', async ev => {
+    const b = ev.target.closest('button[data-art]');
+    if (!b) return;
+    const v = daten[+b.dataset.v];
+    const d = v && v.dokumente[+b.dataset.d];
+    if (!d) return;
+    melde('');
+    const sehen = b.dataset.art === 'sehen';
+    // Das Fenster SOFORT oeffnen, noch vor dem Warten auf die Adresse:
+    // Safari blockiert window.open, wenn es erst nach einem await kommt.
+    const fenster = sehen ? window.open('', '_blank') : null;
+    const alterText = b.textContent;
+    b.disabled = true; b.textContent = 'Einen Moment …';
+    const r = await LPR.versammlungDateiAdresse(d.pfad, sehen ? null : dateiname(v.datum, d.typ));
+    b.disabled = false; b.textContent = alterText;
+    if (!r.ok) {
+      if (fenster) fenster.close();
+      melde(r.error + ' Bitte versuch es noch einmal.');
+      return;
+    }
+    if (fenster) fenster.location.href = r.url;
+    else location.href = r.url;
+  });
+
+  LPR.versammlungenMitglieder().then(r => {
+    if (!r.ok) {
+      if (r.keinZugang) {
+        $('vs-liste').innerHTML = '<div class="vs-leer"><strong>Nur für Vereinsmitglieder</strong>' +
+          'Diesen Bereich sehen Mitglieder von Leben Pflegen Reisen e. V.</div>';
+      } else {
+        $('vs-liste').innerHTML = '';
+        melde('Die Unterlagen konnten nicht geladen werden. Bitte lade die Seite neu.');
+      }
+      return;
+    }
+    daten = r.versammlungen;
+    zeige();
+  });
+})();
+</script>
+</body>
+</html>

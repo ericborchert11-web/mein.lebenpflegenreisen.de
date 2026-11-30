@@ -78,7 +78,7 @@ for (const [name, html] of [['Paket', VV.paketHtml(FALL, WERTE, VEREIN)], ['KV',
     pruefe(`${name}: kein "${weg}"`, !html.includes(weg), '');
   }
 }
-pruefe('Fassung 2026-11-27-1', VV.FASSUNG === '2026-11-27-1', VV.FASSUNG);
+pruefe('Fassung 2026-11-30-1', VV.FASSUNG === '2026-11-30-1', VV.FASSUNG);
 // Quelltext selbst: kein Eurobetrag
 const ohneKommentare = quelle.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 pruefe('Quelltext ohne Eurobetrag', !/\d+,\d{2}\s*(€|EUR)/.test(ohneKommentare), (ohneKommentare.match(/\d+,\d{2}\s*(€|EUR)/) || [''])[0]);
@@ -163,6 +163,110 @@ pruefe('erste Nacht abweichend: nur Beginn = Fehler', VV.pflichtfehlt({ ...MU, e
 pruefe('erste Nacht abweichend: vollständig = nichts fehlt', VV.pflichtfehlt(ABW, 'vertrag').length === 0, VV.pflichtfehlt(ABW, 'vertrag').join(' | '));
 const BETREFF_RE = /^Ihr (Vertrag mit|Kostenvoranschlag von) Leben Pflegen Reisen e\. V\. – Nachtbegleitung [A-ZÄÖÜ. ]{0,20}$/;
 pruefe('Betreff passt zum Muster der Edge Function', BETREFF_RE.test(mm.betreff) && BETREFF_RE.test(VV.kvMail(FALL, VEREIN).betreff), '');
+
+// 9 — Fassung 2026-11-30-1: Dienstarten, Einsatzliste, Preise je Auftrag (Briefing 27.11.2026)
+const DIENSTE_FREI = { nacht12: true, nacht8: true, tag4: true };
+const WERTE_NEU = { dienste: {
+    nacht12: { bezeichnung: 'Nachtbegleitung', stunden: 12, von: '19:00', bis: '07:00', betrag_cents: 30000 },
+    nacht8: { bezeichnung: 'Nachtbegleitung', stunden: 8, von: '22:00', bis: '06:00', betrag_cents: 20000 },
+    tag4: { bezeichnung: 'Tagbegleitung', stunden: 4, von: '', bis: '', betrag_cents: 12500 } },
+  zusatzstunde_cents: 2500, steuerhinweis: WERTE.steuerhinweis,
+  freigabe: { werte: true, vertrag: true, kv: true, datenschutz: true, dienste: DIENSTE_FREI } };
+const WERTE_NEU_KRUMM = { dienste: {
+    nacht12: { bezeichnung: 'Nachtbegleitung', stunden: 11, von: '19:00', bis: '06:00', betrag_cents: 27777 },
+    nacht8: { bezeichnung: 'Nachtbegleitung', stunden: 7, von: '23:00', bis: '06:00', betrag_cents: 19191 },
+    tag4: { bezeichnung: 'Tagbegleitung', stunden: 3, von: '', bis: '', betrag_cents: 11313 } },
+  zusatzstunde_cents: 3999, steuerhinweis: 'STEUERHINWEIS-AUS-KONFIG', freigabe: { werte: false } };
+const naechte = (start, n, dienst) => Array.from({ length: n }, (_, i) => ({ datum: VV.plusTage(start, i), dienst }));
+
+// 9a — Eine Dienstart sieht aus wie Fassung 2026-11-27-1
+const EIN = { ...FALL, einsatz: naechte('2026-12-01', 10, 'nacht12'), zeiten: { nacht12: { von: '19:00', bis: '07:00' } } };
+pruefe('eine Dienstart: Vertrag wie bisher', VV.paketHtml(EIN, WERTE_NEU, VEREIN) === VV.paketHtml(FALL, WERTE, VEREIN), 'HTML weicht ab');
+pruefe('eine Dienstart: KV wie bisher', VV.kvHtml(EIN, WERTE_NEU, VEREIN) === VV.kvHtml(FALL, WERTE, VEREIN), 'HTML weicht ab');
+pruefe('alter Entwurf ohne Einsatzliste: 10 Nächte 12 h', VV.berechne(FALL, WERTE_NEU).dienste.nacht12 === 10 && VV.berechne(FALL, WERTE_NEU).summe_cents === 300000, '');
+
+// 9b — Rechenprobe 2 × 275 + 5 × 200 = 1.550 (Abnahme)
+const MIX = { ...FALL, einsatz: naechte('2026-11-28', 2, 'nacht12').concat(naechte('2026-11-30', 5, 'nacht8')),
+  zeiten: { nacht12: { von: '19:00', bis: '07:00' }, nacht8: { von: '22:00', bis: '06:00' } },
+  konditionen: { nacht12: 27500, nacht8: 20000, zusatzstunde: 2500 }, konditionenFrei: true };
+const rMix = VV.berechne(MIX, WERTE_NEU);
+pruefe('Rechenprobe 2 × 275 + 5 × 200 = 1.550', rMix.summe_cents === 155000 && rMix.naechte === 7 && rMix.gemischt, JSON.stringify(rMix.dienste) + ' ' + rMix.summe_cents);
+const mixPaket = VV.paketHtml(MIX, WERTE_NEU, VEREIN);
+pruefe('§ 5 Abs. 1 mit beiden Preisen', mixPaket.includes('pauschal <b>275,00 €</b> bei 12 Stunden und <b>200,00 €</b> bei 8 Stunden. Eine begonnene Nacht'), '');
+pruefe('§ 5 Abs. 2 Rechnung', mixPaket.includes('Voraussichtliche Gesamtvergütung: 2 Nächte × 275,00 € + 5 Nächte × 200,00 € = <b>1.550,00 €</b>.'), '');
+pruefe('§ 4 Abs. 1 a) und b) mit Nächten', mixPaket.includes('Einsatzzeiten: a) <b>12 Stunden je Nacht</b>') && mixPaket.includes('b) <b>8 Stunden je Nacht</b>')
+  && mixPaket.includes('Nächte 28.11.–29.11.2026') && mixPaket.includes('Nächte 30.11.–04.12.2026'), '');
+pruefe('§ 4 Abs. 2 Zeitraum aus der Liste', mixPaket.includes('erste Nacht <span class="vv-wert">28.11.2026</span>, letzte Nacht <span class="vv-wert">04.12.2026</span>, insgesamt <span class="vv-wert">7</span> Nächte.'), '');
+const mixKv = VV.kvHtml(MIX, WERTE_NEU, VEREIN);
+pruefe('KV: Umfang je Dienstart', mixKv.includes('2 Nächte mit 12 Stunden (28.11.–29.11.2026), 5 Nächte mit 8 Stunden (30.11.–04.12.2026)'), '');
+pruefe('KV: Gesamtbetrag als Rechnung', mixKv.includes('2 × 275,00 € + 5 × 200,00 € = <b>1.550,00 €</b>'), '');
+pruefe('KV: ohne Tagbegleitung "Preis je Nacht"', mixKv.includes('Preis je Nacht') && !mixKv.includes('Tagbegleitung'), '');
+pruefe('KV: Erreichbarkeit rund um die Uhr', mixKv.includes('telefonische Erreichbarkeit des Vereins rund um die Uhr'), '');
+pruefe('Konditionen an die Datenbank', JSON.stringify(VV.konditionen(MIX, WERTE_NEU)) === JSON.stringify({ nacht12: 27500, nacht8: 20000, zusatzstunde: 2500 }), JSON.stringify(VV.konditionen(MIX, WERTE_NEU)));
+
+// 9c — Preise nur aus Werten bzw. Konditionen
+const krummMix = { ...MIX, konditionen: undefined, konditionenFrei: undefined, zeiten: {}, tagAngebot: true };
+const krummPaket = VV.paketHtml(krummMix, WERTE_NEU_KRUMM, VEREIN), krummKv = VV.kvHtml(krummMix, WERTE_NEU_KRUMM, VEREIN);
+pruefe('Dienstarten: Preise aus den Werten', krummPaket.includes('277,77') && krummPaket.includes('191,91') && krummKv.includes('113,13') && krummKv.includes('39,99'), '');
+pruefe('Dienstarten: Stunden und Regelzeit aus den Werten', krummPaket.includes('11 Stunden je Nacht') && krummPaket.includes('7 Stunden je Nacht') && krummPaket.includes('23:00') && krummKv.includes('Tagbegleitung, 3 Stunden'), '');
+for (const fest of ['275,00', '200,00', '125,00', '300,00', '12 Stunden', '8 Stunden', '4 Stunden', '22:00']) {
+  pruefe(`Dienstarten: kein fester Wert "${fest}"`, !krummPaket.includes(fest) && !krummKv.includes(fest), '');
+}
+
+// 9d — Gate je Dienstart und Preise je Auftrag
+pruefe('Gate: alles frei', VV.gate(WERTE_NEU, 'vertrag', MIX).freigegeben, VV.gate(WERTE_NEU, 'vertrag', MIX).fehlt.join(' | '));
+pruefe('Gate: abweichende Preise ohne Freigabe zu', VV.gate(WERTE_NEU, 'vertrag', { ...MIX, konditionenFrei: false }).fehlt.includes('Preise dieses Auftrags'), '');
+pruefe('Gate: Standardpreise brauchen keine eigene Freigabe', VV.gate(WERTE_NEU, 'vertrag', { ...MIX, konditionen: { nacht12: 30000, nacht8: 20000, zusatzstunde: 2500 }, konditionenFrei: false }).freigegeben, '');
+pruefe('Gate: nicht freigegebene Dienstart sperrt', VV.gate({ ...WERTE_NEU, freigabe: { ...WERTE_NEU.freigabe, dienste: { nacht12: true } } }, 'vertrag', MIX).fehlt.some((t) => /8 Stunden/.test(t)), '');
+pruefe('Gate: unbenutzte Dienstart egal', VV.gate({ ...WERTE_NEU, freigabe: { ...WERTE_NEU.freigabe, dienste: { nacht12: true } } }, 'vertrag', EIN).freigegeben, '');
+pruefe('Gate: Tagbegleitung im KV braucht ihre Freigabe', !VV.gate({ ...WERTE_NEU, freigabe: { ...WERTE_NEU.freigabe, dienste: { nacht12: true, nacht8: true } } }, 'kv', { ...MIX, tagAngebot: true }).freigegeben, '');
+
+// 9e — Folgevertrag und angepasster KV
+const FOLGE = { ...MIX, nummern: { vertrag: 'LPR-V-2026-901', kv: 'LPR-KV-2026-901', fall: 'LPR-F-2026-900' }, tagAngebot: true,
+  folge: { vertrags_nr: 'LPR-V-2026-900', fall_nr: 'LPR-F-2026-900', kv_nr: 'LPR-KV-2026-900', kv_datum: '2026-11-25', letzte_nacht: '2026-11-27', alt_cents: 30000 },
+  dankeschoen: { von: '2026-11-24', bis: '2026-11-27' }, konditionen: { nacht12: 27500, nacht8: 20000, tag4: 12500, zusatzstunde: 2500 } };
+const folgePaket = VV.paketHtml(FOLGE, WERTE_NEU, VEREIN);
+pruefe('Folge: Untertitel', folgePaket.includes('Privatauftrag · Folgevertrag zu Vertrags-Nr. <span class="vv-wert">LPR-V-2026-900</span>'), '');
+pruefe('Folge: § 4 Abs. 2 Anschluss', folgePaket.includes('Dieser Vertrag schließt an den Vertrag Nr. <span class="vv-wert">LPR-V-2026-900</span> an, der mit der Nacht vom <span class="vv-wert">27.11.2026</span> endet.'), '');
+pruefe('Folge: Anlagenzeile', folgePaket.includes('3 Angepasster Kostenvoranschlag</p>'), '');
+pruefe('Folge: gleiche Fall-Nr.', folgePaket.includes('Fall-Nr. LPR-F-2026-900'), '');
+const folgeKv = VV.kvHtml(FOLGE, WERTE_NEU, VEREIN);
+pruefe('angepasster KV: Titel', folgeKv.includes('<h1>Angepasster Kostenvoranschlag – Nacht- und Tagbegleitung in Ihrer Einrichtung</h1>'), '');
+pruefe('angepasster KV: ersetzt', folgeKv.includes('ersetzt KV-Nr. LPR-KV-2026-900 vom 25.11.2026'), '');
+pruefe('angepasster KV: Einleitung', folgeKv.includes('vielen Dank für Ihr Vertrauen in den vergangenen Tagen.') && folgeKv.includes('gilt für die Nächte ab dem <span class="vv-wert">28.11.2026</span> und ersetzt dafür den Kostenvoranschlag'), '');
+pruefe('angepasster KV: Dankeschön mit Beträgen aus Daten', folgeKv.includes('berechnen wir als Dankeschön ebenfalls 275,00 € statt 300,00 € je Nacht.'), '');
+pruefe('angepasster KV: Tagbegleitung', folgeKv.includes('Preis je Dienst') && folgeKv.includes('Tagbegleitung, 4 Stunden, für künftige kurze Einsätze, auf Abruf') && folgeKv.includes('Uhrzeit nach Absprache')
+  && folgeKv.includes('125,00 €') && folgeKv.includes('Auf Wunsch kommen wir auch tagsüber für vier Stunden') && folgeKv.includes('Nächte und Tagdienste auf Grundlage'), '');
+pruefe('Tagbegleitung nicht in der Summe', VV.berechne(FOLGE, WERTE_NEU).summe_cents === 155000, '');
+pruefe('Folge-KV-Mail nennt ersetzten KV', VV.kvMail(FOLGE, VEREIN).text.includes('angepassten Kostenvoranschlag') && VV.kvMail(FOLGE, VEREIN).text.includes('LPR-KV-2026-900'), '');
+pruefe('ohne Folge kein "Angepasst"', !mixKv.includes('Angepasster') && !mixPaket.includes('Folgevertrag'), '');
+
+// 9f — Annahme per E-Mail (Notfall) und Unterschrift per Scan (Regelfall)
+const EM = { ...MIX, abschluss: 'email', nameDruck: '', erkl: { emailPdf: true }, bestaetigtAm: '2026-11-30', nummern: FOLGE.nummern };
+const emPaket = VV.paketHtml(EM, WERTE_NEU, VEREIN);
+pruefe('E-Mail: Vertragsschluss in Textform', emPaket.includes('Er kommt zustande, sobald die Auftraggeberin / der Auftraggeber ihn in Textform annimmt (eine Antwort per E-Mail genügt). Einer Unterschrift bedarf es nicht.'), '');
+pruefe('E-Mail: Unterschriftsbereich ohne Unterschrift', emPaket.includes('Annahme per E-Mail') && emPaket.includes('in Textform, ohne Unterschrift gültig') && !emPaket.includes('alt="Unterschrift"'), '');
+pruefe('E-Mail: "diesem Vertrag"', emPaket.includes('die diesem Vertrag beiliegt.') && emPaket.includes('als Antwort auf die E-Mail mit diesem Vertrag') && emPaket.includes('Diesem Vertrag liegt außerdem'), '');
+pruefe('E-Mail: keine Vertragsbestätigung', !emPaket.includes('§ 312f') && !emPaket.includes('Vertragsbestätigung'), '');
+pruefe('E-Mail: Pflichtfelder wie mündlich', VV.pflichtfehlt(EM, 'vertrag', WERTE_NEU).length === 0, VV.pflichtfehlt(EM, 'vertrag', WERTE_NEU).join(' | '));
+const emMail = VV.vertragMail(EM, VEREIN);
+pruefe('E-Mail: drei Sätze mit Vertrags-Nr.', emMail.text.includes('„Ich nehme den Vertrag LPR-V-2026-901 an. Ich verlange ausdrücklich, dass der Verein vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Die Widerrufsbelehrung, das Muster-Widerrufsformular und die Datenschutzinformation habe ich erhalten.“'), '');
+const SC = { ...MIX, abschluss: 'scan', nameDruck: '', erkl: {}, unterschriften: { verein: 'data:image/png;base64,AAAA' } };
+const scPaket = VV.paketHtml(SC, WERTE_NEU, VEREIN);
+pruefe('Scan: Vertragsschluss mit Unterschrift und Rücksendung', scPaket.includes('unterschreibt und als Scan oder Foto per E-Mail an den Verein zurückschickt'), '');
+pruefe('Scan: nur Unterschrift des Vereins', (scPaket.match(/alt="Unterschrift"/g) || []).length === 1, '');
+pruefe('Scan: Kreuze bleiben für Papier frei', (scPaket.match(/class="vv-cb[^"]*\ban\b/g) || []).length === 1 && scPaket.includes('Empfangsbestätigungen'), '');
+pruefe('Scan: Pflichtfelder ohne Erklärungen', VV.pflichtfehlt(SC, 'vertrag', WERTE_NEU).length === 0, VV.pflichtfehlt(SC, 'vertrag', WERTE_NEU).join(' | '));
+pruefe('Scan: Mail bittet um Scan oder Foto', VV.vertragMail(SC, VEREIN).text.includes('Scan oder ein Foto'), '');
+pruefe('Unterschriften: wer unterschreibt am Tablet', VV.kundinAmTablet({ abschluss: 'vorort' }) && !VV.kundinAmTablet(SC) && VV.vereinUnterschreibt(SC) && !VV.vereinUnterschreibt(EM), '');
+for (const x of [EM, SC, FOLGE]) pruefe('Betreff passt (' + (x.abschluss || 'folge') + ')', BETREFF_RE.test(VV.vertragMail(x, VEREIN).betreff) && BETREFF_RE.test(VV.kvMail(x, VEREIN).betreff), '');
+
+// 9g — Einsatzliste: Spannen und abweichende Uhrzeiten
+pruefe('Nachtliste: Spannen', VV.nachtListe(['2026-12-01', '2026-12-02', '2026-12-05']) === '01.12.–02.12.2026 und 05.12.2026', VV.nachtListe(['2026-12-01', '2026-12-02', '2026-12-05']));
+pruefe('Nachtliste: über den Jahreswechsel', VV.nachtListe(['2026-12-31', '2027-01-01']) === '31.12.2026–01.01.2027', VV.nachtListe(['2026-12-31', '2027-01-01']));
+const ABW2 = { ...MIX, einsatz: MIX.einsatz.map((n, i) => i === 3 ? { ...n, von: '23:00', bis: '06:00' } : n) };
+pruefe('abweichende Uhrzeit einer späteren Nacht', VV.paketHtml(ABW2, WERTE_NEU, VEREIN).includes('Abweichend davon: Nacht vom 01.12.2026 von 23:00 Uhr bis 06:00 Uhr.'), '');
+pruefe('abweichende Uhrzeit: nur Beginn = Fehler', VV.pflichtfehlt({ ...MIX, einsatz: [{ datum: '2026-12-01', dienst: 'nacht8', von: '23:00' }] }, 'kv', WERTE_NEU).some((t) => /einer Nacht/.test(t)), '');
 
 if (fehler.length) {
   console.error(`✗ ${fehler.length} Prüfung(en) fehlgeschlagen:\n  - ` + fehler.join('\n  - '));

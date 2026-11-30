@@ -6236,7 +6236,7 @@
     try {
       const client = await sb();
       const [w, g] = await Promise.all([
-        client.from('vertrag_werte').select('schluessel, stunden, betrag_cents, prozent, steuer_konto, fassung, freigabe_sonja_am, freigabe_sonja_von, freigabe_vermerk'),
+        client.from('vertrag_werte').select('schluessel, bezeichnung, stunden, betrag_cents, regel_von, regel_bis, prozent, steuer_konto, fassung, freigabe_sonja_am, freigabe_sonja_von, freigabe_vermerk'),
         client.rpc('vertrag_vorort_gate')
       ]);
       if (w.error) return { ok: false, error: w.error.message };
@@ -6245,12 +6245,55 @@
     } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
   }
 
-  /** Nummern reservieren: art 'kv' (nur KV-Nr.) oder 'vertrag' (Vertrags-, KV- und Fall-Nr.). */
-  async function vertragVorortReservieren(art) {
+  /**
+   * Nummern reservieren: art 'kv' (nur KV-Nr.) oder 'vertrag' (Vertrags-, KV- und Fall-Nr.).
+   * Mit vorgaenger (Vertrags-Nr. eines versendeten Vertrags, Migration CP): Folgevertrag mit
+   * dessen Fall-Nr.; die Antwort traegt dann vorgaenger { letzte_nacht, kv_nr, kv_datum, … }.
+   */
+  async function vertragVorortReservieren(art, vorgaenger) {
     try {
-      const { data, error } = await (await sb()).rpc('vertrag_vorort_reservieren', { p_art: art });
+      const { data, error } = await (await sb()).rpc('vertrag_vorort_reservieren', { p_art: art, p_vorgaenger: vorgaenger || null });
       if (error) return { ok: false, error: error.message };
       return { ok: true, vorgang: data };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
+  /** Preise dieses Auftrags speichern (Cent je Dienstart + zusatzstunde). Antwort: frei = versandbereit. */
+  async function vertragVorortKonditionen(id, konditionen) {
+    try {
+      const { data, error } = await (await sb()).rpc('vertrag_vorort_konditionen', { p_id: id, p_konditionen: konditionen });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true, frei: !!(data && data.frei) };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
+  /** Abweichende Preise dieses Auftrags freigeben (jedes Vorstandsmitglied, gestempelt). */
+  async function vertragVorortKonditionenFreigeben(id) {
+    try {
+      const { data, error } = await (await sb()).rpc('vertrag_vorort_konditionen_freigeben', { p_id: id });
+      if (error) return { ok: false, error: error.message };
+      return { ok: data === true, error: data === true ? null : 'Vorgang ist nicht mehr offen.' };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
+  /** Versendete Vertraege, deren Unterschrift (Scan) oder Annahme-Mail noch aussteht. */
+  async function vertragVorortOffen() {
+    try {
+      const { data, error } = await (await sb()).from('vertraege_vorort')
+        .select('id, vertrags_nr, fall_nr, abschluss, erste_nacht, letzte_nacht, versendet_am')
+        .eq('status', 'versendet').in('abschluss', ['scan', 'email']).is('angenommen_am', null)
+        .order('versendet_am', { ascending: false });
+      if (error) return { ok: false, error: error.message };
+      return { ok: true, liste: data || [] };
+    } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
+  }
+
+  /** Eingang der unterschriebenen Rueckmeldung bzw. der Annahme-Mail vermerken (der Scan selbst bleibt im Postfach). */
+  async function vertragVorortAngenommen(id) {
+    try {
+      const { data, error } = await (await sb()).rpc('vertrag_vorort_angenommen', { p_id: id });
+      if (error) return { ok: false, error: error.message };
+      return { ok: data === true, error: data === true ? null : 'Nicht möglich (schon vermerkt?).' };
     } catch(e) { return { ok: false, error: 'Netzwerkfehler.' }; }
   }
 
@@ -6284,7 +6327,7 @@
   async function vertragVorortStand(id) {
     try {
       const { data, error } = await (await sb()).from('vertraege_vorort')
-        .select('id, art, status, kv_nr, vertrags_nr, fall_nr, versendet_am, versand_sperre_am, fehler')
+        .select('id, art, status, kv_nr, vertrags_nr, fall_nr, versendet_am, versand_sperre_am, fehler, konditionen, konditionen_frei_am')
         .eq('id', id).maybeSingle();
       if (error) return { ok: false, error: error.message };
       return { ok: true, vorgang: data };
@@ -8782,6 +8825,7 @@
     adminCreateVereinsAuslage, adminMitgliederFuerAuslage, pruefeBelegDatei,
     steuerFreibetraege, belegFreigaben, steuerFreigabe,
     vertragVorortWerte, vertragVorortReservieren, vertragVorortVerwerfen, vertragVorortStand, vertragVorortFunktion,
+    vertragVorortKonditionen, vertragVorortKonditionenFreigeben, vertragVorortOffen, vertragVorortAngenommen,
     adminCreateTaetigkeitClaim, taetigkeitBelegDaten,
     boardAntragReiseZuordnen, boardVorauszahlungErfassen,
     meineAuslageEinreichen, meinenAuslageEntwurfEinreichen,

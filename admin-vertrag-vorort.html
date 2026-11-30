@@ -103,9 +103,15 @@ dialog.vv-dlg h2 { font-family:'Bricolage Grotesque',sans-serif; margin:0 0 10px
     <!-- Start: kein Entwurf auf dem Gerät -->
     <section id="start" hidden>
       <div class="vv-start">
-        <button type="button" onclick="neu('vertrag')"><b>Neuer Vertrag vor Ort</b>Dienstleistungsvertrag mit Widerrufsbelehrung, Widerrufsformular, Kostenvoranschlag und Datenschutzinformation. Zwei Unterschriften auf dem Tablet.</button>
-        <button type="button" onclick="neu('vertrag', 'muendlich')"><b>Vertragsbestätigung</b>Vertrag wurde mündlich geschlossen. Dasselbe Paket per Mail, nur Ihre Unterschrift; die Kundin bestätigt per Antwortmail.</button>
+        <button type="button" onclick="neu('vertrag')"><b>Neuer Vertrag</b>Dienstleistungsvertrag mit Widerrufsbelehrung, Widerrufsformular, Kostenvoranschlag und Datenschutzinformation. Abschluss per Scan, vor Ort, mündlich oder per E-Mail.</button>
+        <button type="button" onclick="folgeFragen('vertrag')"><b>Folgevertrag</b>Schließt an einen versendeten Vertrag an: gleiche Fall-Nr., erste Nacht am Tag nach dessen letzter Nacht, mit angepasstem Kostenvoranschlag.</button>
         <button type="button" onclick="neu('kv')"><b>Nur Kostenvoranschlag</b>Vor dem Vertrag, ohne Unterschrift.</button>
+        <button type="button" onclick="folgeFragen('kv')"><b>Angepasster Kostenvoranschlag</b>Ersetzt den Kostenvoranschlag eines versendeten Vertrags für die Nächte danach.</button>
+      </div>
+      <div class="vv-karte" id="offen-box" style="margin-top:16px" hidden>
+        <h2>Warten auf Unterschrift oder Annahme</h2>
+        <p class="vv-klein">Versendete Verträge, bei denen der Scan oder die Annahme-Mail noch nicht vermerkt ist. Den Scan selbst legen Sie im Postfach ab, nicht im Portal.</p>
+        <table class="vv-tab" id="offen-tab"></table>
       </div>
       <p class="vv-klein" style="margin-top:14px">Eingaben bleiben nur auf diesem Gerät und werden nach dem Versand oder mit „Verwerfen“ gelöscht. Im Portal stehen nur Nummern, Zeitraum, Betrag und Status.</p>
     </section>
@@ -117,24 +123,40 @@ dialog.vv-dlg h2 { font-family:'Bricolage Grotesque',sans-serif; margin:0 0 10px
 
       <div class="vv-karte" data-schritt="1">
         <h2>1 · Leistung</h2>
+        <div class="vv-gate offen" id="folge-info" hidden></div>
         <div data-nur="vertrag" style="margin-bottom:16px">
           <div class="vv-wahl" id="abschluss-wahl">
+            <label><input type="radio" name="abschluss" value="scan"><span><b>Unterschrift per Scan</b>Regelfall: Sie unterschreiben hier, die Kundin auf Papier und schickt Scan oder Foto</span></label>
             <label><input type="radio" name="abschluss" value="vorort"><span><b>Vor Ort unterschreiben</b>Beide unterschreiben auf dem Tablet</span></label>
             <label><input type="radio" name="abschluss" value="muendlich"><span><b>Mündlich geschlossen</b>Bestätigung per Mail, Kundin bestätigt per Antwort</span></label>
+            <label><input type="radio" name="abschluss" value="email"><span><b>Annahme per E-Mail</b>Nur im Notfall: ohne Unterschrift, Kundin nimmt per Antwortmail an</span></label>
           </div>
         </div>
-        <div class="vv-summe" id="modell-wahl"></div>
-        <div class="vv-raster" style="margin-top:16px">
-          <div class="vv-f"><label for="f-von">Beginn (Uhr)</label><input id="f-von" type="time" data-feld="von"></div>
-          <div class="vv-f"><label for="f-bis">Ende (Uhr)</label><input id="f-bis" type="time" data-feld="bis"></div>
+        <div class="vv-raster">
           <div class="vv-f"><label for="f-erste">Erste Nacht</label><input id="f-erste" type="date" data-feld="ersteNacht"></div>
           <div class="vv-f"><label for="f-naechte">Anzahl Nächte</label><input id="f-naechte" type="number" min="1" max="366" inputmode="numeric" data-feld="naechte"></div>
           <div class="vv-f"><label for="f-letzte">oder: letzte Nacht</label><input id="f-letzte" type="date" data-feld="letzteNacht"></div>
-          <div class="vv-f"><label for="f-evon">Erste Nacht abweichend: Beginn</label><input id="f-evon" type="time" data-feld="ersteNachtVon"></div>
-          <div class="vv-f"><label for="f-ebis">Erste Nacht abweichend: Ende</label><input id="f-ebis" type="time" data-feld="ersteNachtBis"></div>
+          <div class="vv-f"><label for="f-alle">Dienstart für alle Nächte</label><select id="f-alle"></select></div>
+        </div>
+        <h2 style="margin-top:20px;font-size:18px">Uhrzeiten je Dienstart</h2>
+        <div class="vv-raster" id="zeiten"></div>
+        <h2 style="margin-top:20px;font-size:18px">Nächte</h2>
+        <p class="vv-klein">Jede Nacht einzeln umstellbar. Uhrzeit nur eintragen, wenn diese Nacht abweicht.</p>
+        <table class="vv-tab" id="einsatz-tab"></table>
+        <h2 style="margin-top:20px;font-size:18px">Preise dieses Auftrags</h2>
+        <p class="vv-klein">Vorgeschlagen sind die freigegebenen Standardpreise. Weicht ein Preis ab, muss ihn ein Vorstandsmitglied für diesen Auftrag freigeben, bevor gesendet werden kann.</p>
+        <div class="vv-raster" id="preise"></div>
+        <div class="vv-erkl" style="margin-top:14px"><label><input type="checkbox" id="f-tag"><span>Tagbegleitung im Kostenvoranschlag anbieten<small>4 Stunden auf Abruf, nicht Teil der Nächte und nicht in der Summe</small></span></label></div>
+        <div id="dank-box" hidden>
+          <div class="vv-erkl"><label><input type="checkbox" id="f-dank"><span>Dankeschön: frühere Nächte zum neuen Preis<small>Satz im angepassten Kostenvoranschlag</small></span></label></div>
+          <div class="vv-raster" id="dank-daten" hidden>
+            <div class="vv-f"><label for="f-dvon">Dankeschön ab Nacht</label><input id="f-dvon" type="date"></div>
+            <div class="vv-f"><label for="f-dbis">bis Nacht</label><input id="f-dbis" type="date"></div>
+          </div>
         </div>
         <div class="vv-summe" id="summe"></div>
         <div class="vv-warn" id="dauer-warn" hidden></div>
+        <div class="vv-gate" id="kond-stand" hidden></div>
       </div>
 
       <div class="vv-karte" data-schritt="2">
@@ -186,8 +208,8 @@ dialog.vv-dlg h2 { font-family:'Bricolage Grotesque',sans-serif; margin:0 0 10px
       <div class="vv-karte vv-erkl" data-schritt="5" data-nur="vertrag">
         <h2>5 · Erklärungen der Auftraggeberin / des Auftraggebers</h2>
         <p class="vv-klein" data-abschluss="vorort">Jede Erklärung einzeln. Nichts ist vorausgewählt.</p>
-        <p class="vv-klein" data-abschluss="muendlich">Mündlich geschlossen: Leistungsbeginn vor Fristende und den Erhalt der Unterlagen bestätigt die Kundin per Antwort auf die Mail (der Satz steht im Mailtext). Hier nur, was sie im Gespräch zugesagt hat.</p>
-        <label data-abschluss="muendlich"><input type="checkbox" data-erkl="emailPdf"><span>Die Auftraggeberin / der Auftraggeber ist einverstanden, die Vertragsbestätigung mit allen Anlagen als PDF per E-Mail zu erhalten.<small>§ 11 Abs. 3 — ohne dieses Einverständnis kann das Portal nicht versenden</small></span></label>
+        <p class="vv-klein" data-abschluss="muendlich email">Mündlich geschlossen oder Annahme per E-Mail: Leistungsbeginn vor Fristende und den Erhalt der Unterlagen bestätigt die Kundin per Antwort auf die Mail (der Satz steht im Mailtext). Hier nur, was sie im Gespräch zugesagt hat.</p>
+        <label data-abschluss="muendlich email"><input type="checkbox" data-erkl="emailPdf"><span>Die Auftraggeberin / der Auftraggeber ist einverstanden, den Vertrag bzw. die Vertragsbestätigung mit allen Anlagen als PDF per E-Mail zu erhalten.<small>§ 11 Abs. 3 — ohne dieses Einverständnis kann das Portal nicht versenden</small></span></label>
         <label data-abschluss="vorort"><input type="checkbox" data-erkl="widerrufErhalten"><span>Ich habe die Widerrufsbelehrung (Anlage 1) und das Muster-Widerrufsformular (Anlage 2) erhalten.</span></label>
         <label data-abschluss="vorort"><input type="checkbox" data-erkl="leistungsbeginn"><span>Ich verlange ausdrücklich, dass der Verein vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei einem Widerruf für die bis dahin erbrachten Nächte die vereinbarte Vergütung anteilig zu zahlen habe.<small>Freiwillig, § 11 Abs. 2</small></span></label>
         <label data-abschluss="vorort"><input type="checkbox" data-erkl="emailPdf"><span>Ich bin einverstanden, dass ich diesen Vertrag mit allen Anlagen als PDF per E-Mail an die oben genannte Adresse erhalte.<small>§ 11 Abs. 3 — ohne dieses Einverständnis kann das Portal nicht versenden</small></span></label>
@@ -195,12 +217,13 @@ dialog.vv-dlg h2 { font-family:'Bricolage Grotesque',sans-serif; margin:0 0 10px
       </div>
 
       <div class="vv-karte" data-schritt="6" data-nur="vertrag">
-        <h2>6 · <span data-abschluss="vorort">Unterschriften</span><span data-abschluss="muendlich">Unterschrift Verein</span></h2>
+        <h2>6 · <span data-abschluss="vorort">Unterschriften</span><span data-abschluss="muendlich scan">Unterschrift Verein</span></h2>
+        <p class="vv-klein" data-abschluss="scan">Die Kundin unterschreibt auf dem ausgedruckten Vertrag und kreuzt dort die Erklärungen an. Hier unterschreiben nur Sie für den Verein.</p>
         <div class="vv-fehlt" id="fehlt6" hidden></div>
         <div id="sig-bereich">
           <div class="vv-raster" style="margin-bottom:18px">
             <div class="vv-f"><label for="f-ort">Ort</label><input id="f-ort" autocomplete="off" data-feld="ort"></div>
-            <div class="vv-f"><label for="f-datum"><span data-abschluss="vorort">Datum</span><span data-abschluss="muendlich">Datum der mündlichen Vereinbarung</span></label><input id="f-datum" type="date" data-feld="datum"></div>
+            <div class="vv-f"><label for="f-datum"><span data-abschluss="vorort scan email">Datum</span><span data-abschluss="muendlich">Datum der mündlichen Vereinbarung</span></label><input id="f-datum" type="date" data-feld="datum"></div>
             <div class="vv-f" data-abschluss="vorort"><label for="f-namedruck">Name der Auftraggeberin / des Auftraggebers in Druckschrift</label><input id="f-namedruck" autocomplete="off" data-feld="nameDruck"></div>
           </div>
           <div class="vv-sigblock" data-abschluss="vorort">
@@ -256,6 +279,15 @@ dialog.vv-dlg h2 { font-family:'Bricolage Grotesque',sans-serif; margin:0 0 10px
   <button type="button" class="vv-knopf rot" onclick="verwerfen()">Ja, verwerfen</button></div>
 </dialog>
 
+<dialog class="vv-dlg" id="dlg-folge">
+  <h2 id="folge-titel">Folgevertrag</h2>
+  <p>Vertrags-Nr. des Vorgängervertrags (muss im Portal als versendet stehen):</p>
+  <div class="vv-f"><input id="f-vorgaenger" placeholder="LPR-V-2026-…" autocapitalize="characters" autocomplete="off"></div>
+  <p class="vv-klein" id="folge-fehler" style="color:#B3261E"></p>
+  <div class="vv-knoepfe"><button type="button" class="vv-knopf" onclick="this.closest('dialog').close()">Abbrechen</button>
+  <button type="button" class="vv-knopf haupt" id="folge-los" onclick="folgeAnlegen()">Anlegen</button></div>
+</dialog>
+
 <dialog class="vv-dlg" id="dlg-senden">
   <h2 id="ds-titel">Jetzt senden?</h2>
   <table class="vv-tab" id="ds-tab"></table>
@@ -264,9 +296,9 @@ dialog.vv-dlg h2 { font-family:'Bricolage Grotesque',sans-serif; margin:0 0 10px
   <button type="button" class="vv-knopf haupt" id="ds-los" onclick="senden()">Jetzt senden</button></div>
 </dialog>
 
-<script src="app.js?v20261124c"></script>
+<script src="app.js?v20261130a"></script>
 <script src="rechnung-hinweise.js?v20261007b"></script>
-<script src="vertrag-vorort-vorlage.js?v20261125a"></script>
+<script src="vertrag-vorort-vorlage.js?v20261130a"></script>
 <script src="vertrag-vorort-pdf.js?v20261124a"></script>
 <script src="layout.js"></script>
 <script>
@@ -326,12 +358,20 @@ function speichern() {
 // ── Werte und Gate ────────────────────────────────────────────────────────
 function werteAus(zeilen, gate) {
   const z = Object.fromEntries((zeilen || []).map((r) => [r.schluessel, r]));
-  if (!z.modell_a || !z.zusatzstunde || !z.steuer) return null;
+  if (!z.dienst_nacht12 || !z.zusatzstunde || !z.steuer) return null;
+  const hm = (t) => (t ? String(t).slice(0, 5) : '');
+  const dienste = {};
+  ['nacht12', 'nacht8', 'tag4'].forEach((k) => {
+    const r = z['dienst_' + k];
+    if (r) dienste[k] = { bezeichnung: r.bezeichnung, stunden: r.stunden, von: hm(r.regel_von), bis: hm(r.regel_bis), betrag_cents: r.betrag_cents };
+  });
+  const gd = (gate && gate.dienste) || {};
   return {
-    modelle: { A: { stunden: z.modell_a.stunden, pauschale_cents: z.modell_a.betrag_cents } },
+    dienste,
     zusatzstunde_cents: z.zusatzstunde.betrag_cents,
     steuerhinweis: RechnungHinweise.hinweisFuer(z.steuer.steuer_konto, true),
-    freigabe: { werte: gate.werte === true, vertrag: gate.vertrag === true, kv: gate.kv === true, datenschutz: gate.datenschutz === true }
+    freigabe: { werte: gate.werte === true, vertrag: gate.vertrag === true, kv: gate.kv === true, datenschutz: gate.datenschutz === true,
+      dienste: Object.fromEntries(Object.keys(gd).map((k) => [k, gd[k] && gd[k].frei === true])) }
   };
 }
 async function werteLaden() {
@@ -350,7 +390,7 @@ async function werteLaden() {
 function renderGate() {
   const el = $('gate');
   if (!W) { el.hidden = true; return; }
-  const g = VV.gate(W, F ? F.art : 'vertrag');
+  const g = VV.gate(W, F ? F.art : 'vertrag', F ? dokDaten() : null);
   el.hidden = false;
   el.classList.toggle('offen', g.freigegeben);
   el.textContent = g.freigegeben
@@ -358,14 +398,15 @@ function renderGate() {
     : 'ENTWURF — Versand gesperrt. Es fehlt die Freigabe durch den Vorstand für: ' + g.fehlt.join(' · ') + '. Freigeben: direkt darunter bei „Freigaben (Vorstand)“.';
 }
 const FREIGABE_NAMEN = {
-  modell_a: 'Nachtpauschale (Stunden, Preis)',
-  zusatzstunde: 'Zusatzstunde', steuer: 'Steuerhinweis',
+  dienst_nacht12: 'Dienstart Nacht (Standardvorschlag)', dienst_nacht8: 'Dienstart Nacht (Standardvorschlag)', dienst_tag4: 'Dienstart Tag (Standardvorschlag)',
+  zusatzstunde: 'Zusatzstunde (Standardvorschlag)', steuer: 'Steuerhinweis',
   fassung_vertrag: 'Wortlaut Dienstleistungsvertrag', fassung_kv: 'Wortlaut Kostenvoranschlag', fassung_datenschutz: 'Datenschutzinformation'
 };
-const FREIGABE_REIHE = ['modell_a', 'zusatzstunde', 'steuer', 'fassung_vertrag', 'fassung_kv', 'fassung_datenschutz'];
+const FREIGABE_REIHE = ['dienst_nacht12', 'dienst_nacht8', 'dienst_tag4', 'zusatzstunde', 'steuer', 'fassung_vertrag', 'fassung_kv', 'fassung_datenschutz'];
 function wertText(r) {
   if (r.fassung) { const soll = r.schluessel === 'fassung_datenschutz' ? VV.FASSUNG_DATENSCHUTZ : VV.FASSUNG; return 'Fassung ' + r.fassung + (r.fassung === soll ? '' : ' (Seite hat ' + soll + '!)'); }
   if (r.schluessel === 'steuer') return RechnungHinweise.hinweisFuer(r.steuer_konto, true);
+  if (/^dienst_/.test(r.schluessel)) return r.bezeichnung + ' · ' + r.stunden + ' Std.' + (r.regel_von ? ' · ' + String(r.regel_von).slice(0, 5) + '–' + String(r.regel_bis).slice(0, 5) + ' Uhr' : ' · Uhrzeit nach Absprache') + ' · ' + VV.eur(r.betrag_cents);
   return (r.stunden ? r.stunden + ' Std. · ' : '') + VV.eur(r.betrag_cents);
 }
 function renderFreigaben() {
@@ -383,7 +424,8 @@ function renderFreigaben() {
       k.appendChild(b);
     }
   };
-  ZEILEN.slice().sort((a, b) => FREIGABE_REIHE.indexOf(a.schluessel) - FREIGABE_REIHE.indexOf(b.schluessel))
+  // modell_a ist seit Fassung 2026-11-30-1 nur noch zum Nachlesen da.
+  ZEILEN.filter((r) => r.schluessel !== 'modell_a').sort((a, b) => FREIGABE_REIHE.indexOf(a.schluessel) - FREIGABE_REIHE.indexOf(b.schluessel))
     .forEach((r) => zeile(FREIGABE_NAMEN[r.schluessel] || r.schluessel, wertText(r), !!r.freigabe_sonja_am, { tabelle: 'vertrag_werte', schluessel: r.schluessel }));
 }
 
@@ -394,7 +436,7 @@ async function nummerHolen() {
   if (!res.ok) { toast('Nummer nicht reserviert: ' + res.error, 'warn'); return; }
   F.vorgang = res.vorgang;
   F.nummern = { vertrag: res.vorgang.vertrags_nr || '', kv: res.vorgang.kv_nr || '', fall: res.vorgang.fall_nr || '' };
-  speichern(); renderNummern();
+  speichern(); renderNummern(); konditionenSpeichern(true);
 }
 async function verwerfenQueueAbarbeiten() {
   if (!navigator.onLine) return;
@@ -415,16 +457,39 @@ function renderNummern() {
 }
 
 // ── Formular ─────────────────────────────────────────────────────────────
+function standardKonditionen() {
+  const k = {}; Object.keys(W.dienste).forEach((x) => { k[x] = W.dienste[x].betrag_cents; }); k.zusatzstunde = W.zusatzstunde_cents; return k;
+}
+function standardZeiten() {
+  const z = {}; ['nacht12', 'nacht8'].forEach((x) => { const w = W.dienste[x]; if (w) z[x] = { von: w.von, bis: w.bis }; }); return z;
+}
 function leererEntwurf(art, abschluss) {
   const d = heute();
   return {
-    art, abschluss: art === 'vertrag' && abschluss === 'muendlich' ? 'muendlich' : 'vorort',
+    art, abschluss: art === 'vertrag' ? (abschluss || 'scan') : 'vorort', fassung: VV.FASSUNG,
     angelegt: Date.now(), geaendert: Date.now(), vorgang: null, nummern: {},
-    modell: 'A', von: '', bis: '', ersteNacht: '', ersteNachtVon: '', ersteNachtBis: '', naechte: '', letzteNacht: '',
+    ersteNacht: '', naechte: '', letzteNacht: '', einsatz: [], dienstStandard: 'nacht12',
+    zeiten: standardZeiten(), konditionen: standardKonditionen(), konditionenFrei: false, tagAngebot: false, folge: null, dankeschoen: null,
     kundin: {}, handlung: '', vertretungsgrund: '', person: {}, einrichtung: { ansprech: {} },
     erkl: {}, ort: 'Berlin', datum: d, nameDruck: '', kvGueltigBis: VV.plusTage(d, 14),
     unterschriften: { kundin: null, verein: null }, unterschriftAm: { kundin: null, verein: null }
   };
+}
+/**
+ * Entwurf aus einer aelteren Fassung (bis 2026-11-27-1: eine Dienstart, von/bis, erste Nacht abweichend)
+ * in die Einsatzliste uebernehmen. Gibt true zurueck, wenn etwas umgestellt wurde.
+ */
+function entwurfAuffrischen(e) {
+  if (e.fassung === VV.FASSUNG) return false;
+  if (!Array.isArray(e.einsatz) || !e.einsatz.length) e.einsatz = VV.einsatzListe(e);
+  if (!e.zeiten) { e.zeiten = standardZeiten(); if (e.von && e.bis) e.zeiten.nacht12 = { von: e.von, bis: e.bis }; }
+  if (!e.konditionen) e.konditionen = standardKonditionen();
+  if (!e.abschluss || e.abschluss === 'vor_ort') e.abschluss = 'vorort';
+  e.dienstStandard = e.dienstStandard || 'nacht12';
+  e.konditionenFrei = false; e.tagAngebot = !!e.tagAngebot; e.folge = e.folge || null; e.dankeschoen = e.dankeschoen || null;
+  delete e.modell; delete e.von; delete e.bis; delete e.ersteNachtVon; delete e.ersteNachtBis;
+  e.fassung = VV.FASSUNG;
+  return true;
 }
 function holen(pfad) { return pfad.split('.').reduce((o, k) => (o == null ? undefined : o[k]), F); }
 function setzen(pfad, wert) {
@@ -438,51 +503,154 @@ function felderFuellen() {
   document.querySelectorAll('input[name="grund"]').forEach((r) => { r.checked = r.value === F.vertretungsgrund; });
   document.querySelectorAll('input[name="abschluss"]').forEach((r) => { r.checked = r.value === abschluss(); });
   document.querySelectorAll('[data-erkl]').forEach((c) => { c.checked = F.erkl[c.dataset.erkl] === true; });
-  renderModell(); markieren(); renderSumme();
+  $('f-tag').checked = !!F.tagAngebot;
+  renderLeistung(); markieren(); renderSumme();
 }
 function markieren() {
   document.querySelectorAll('.vv-wahl label, .vv-erkl label').forEach((l) => { const i = l.querySelector('input'); l.classList.toggle('an', !!(i && i.checked)); });
   $('grund-wahl').hidden = F.handlung !== 'vertretung';
 }
-// Seit Fassung 2026-11-24-3 gibt es nur ein Modell: nur anzeigen, nichts waehlen.
-function abschluss() { return F && F.art === 'vertrag' && F.abschluss === 'muendlich' ? 'muendlich' : 'vorort'; }
-function renderModell() {
-  const box = $('modell-wahl'); box.textContent = '';
+/** Abschlussart des Vertrags: scan (Regelfall), vorort, muendlich, email (Notfall). */
+function abschluss() { return F && F.art === 'vertrag' ? VV.abschlussArt(F) : 'vorort'; }
+function dienstOptionen(sel, wert) {
+  sel.textContent = '';
+  ['nacht12', 'nacht8'].forEach((k) => { if (!W.dienste[k]) return; const o = document.createElement('option'); o.value = k; o.textContent = VV.dienstName(W, k); o.selected = k === wert; sel.appendChild(o); });
+}
+const centAusEur = (t) => { const n = Number(String(t).replace(/\./g, '').replace(',', '.')); return isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
+const eurFeld = (c) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','));
+/** Schritt 1: Folge-Hinweis, Uhrzeiten je Dienstart, Einsatzliste, Preise, Dankeschoen. */
+function renderLeistung() {
   if (!W) return;
-  F.modell = 'A';
-  const b = document.createElement('b'); b.textContent = W.modelle.A.stunden + ' Stunden je Nacht · ' + VV.eur(W.modelle.A.pauschale_cents);
-  box.appendChild(b);
-  box.appendChild(document.createTextNode(' · Zusatzstunde ' + VV.eur(W.zusatzstunde_cents)));
+  const fi = $('folge-info');
+  fi.hidden = !F.folge;
+  if (F.folge) fi.textContent = (F.art === 'kv' ? 'Angepasster Kostenvoranschlag zu Vertrag ' : 'Folgevertrag zu ') + F.folge.vertrags_nr + ' · Fall-Nr. ' + (F.folge.fall_nr || '—') + ' · ersetzt ' + (F.folge.kv_nr || '—') + ' · Vorgänger endet mit der Nacht vom ' + VV.datum(F.folge.letzte_nacht);
+  dienstOptionen($('f-alle'), F.dienstStandard || 'nacht12');
+  // Uhrzeiten je benutzter Dienstart
+  const zb = $('zeiten'); zb.textContent = '';
+  const benutzt = ['nacht12', 'nacht8'].filter((k) => (F.einsatz || []).some((n) => n.dienst === k) || k === F.dienstStandard);
+  benutzt.forEach((k) => {
+    F.zeiten[k] = F.zeiten[k] || { von: W.dienste[k].von, bis: W.dienste[k].bis };
+    ['von', 'bis'].forEach((wo) => {
+      const d = document.createElement('div'); d.className = 'vv-f';
+      const l = document.createElement('label'); l.textContent = VV.dienstName(W, k) + ': ' + (wo === 'von' ? 'Beginn' : 'Ende');
+      const i = document.createElement('input'); i.type = 'time'; i.value = F.zeiten[k][wo] || '';
+      i.onchange = () => { F.zeiten[k][wo] = i.value; renderSumme(); pdfVeraltet(); speichern(); };
+      d.appendChild(l); d.appendChild(i); zb.appendChild(d);
+    });
+  });
+  // Einsatzliste
+  const t = $('einsatz-tab'); t.textContent = '';
+  (F.einsatz || []).forEach((n) => {
+    const tr = t.insertRow();
+    tr.insertCell().textContent = new Date(n.datum + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    const sel = document.createElement('select'); sel.style.minHeight = '44px'; sel.style.fontSize = '16px'; dienstOptionen(sel, n.dienst);
+    sel.onchange = () => { n.dienst = sel.value; renderLeistung(); renderSumme(); pdfVeraltet(); speichern(); konditionenSpeichern(); };
+    tr.insertCell().appendChild(sel);
+    ['von', 'bis'].forEach((wo) => {
+      const i = document.createElement('input'); i.type = 'time'; i.value = n[wo] || ''; i.title = 'nur wenn abweichend'; i.style.minHeight = '44px'; i.style.fontSize = '16px';
+      i.onchange = () => { if (i.value) n[wo] = i.value; else delete n[wo]; renderSumme(); pdfVeraltet(); speichern(); };
+      tr.insertCell().appendChild(i);
+    });
+  });
+  // Preise
+  const pb = $('preise'); pb.textContent = '';
+  const preisKeys = benutzt.concat(F.tagAngebot && W.dienste.tag4 ? ['tag4'] : []).concat(['zusatzstunde']);
+  preisKeys.forEach((k) => {
+    const d = document.createElement('div'); d.className = 'vv-f';
+    const l = document.createElement('label');
+    const std = k === 'zusatzstunde' ? W.zusatzstunde_cents : W.dienste[k].betrag_cents;
+    l.textContent = (k === 'zusatzstunde' ? 'Zusatzstunde' : VV.dienstName(W, k)) + ' in € (Vorschlag ' + VV.eur(std) + ')';
+    const i = document.createElement('input'); i.inputMode = 'decimal'; i.value = eurFeld(F.konditionen[k] != null ? F.konditionen[k] : std);
+    i.onchange = () => { const c = centAusEur(i.value); if (c == null) { toast('Bitte einen Betrag in Euro eingeben, z. B. 275,00.', 'warn'); i.value = eurFeld(F.konditionen[k]); return; }
+      F.konditionen[k] = c; F.konditionenFrei = false; renderSumme(); pdfVeraltet(); speichern(); konditionenSpeichern(); };
+    d.appendChild(l); d.appendChild(i); pb.appendChild(d);
+  });
+  // Dankeschoen nur beim Folgevertrag
+  $('dank-box').hidden = !F.folge;
+  $('f-dank').checked = !!F.dankeschoen;
+  $('dank-daten').hidden = !F.dankeschoen;
+  if (F.dankeschoen) { $('f-dvon').value = F.dankeschoen.von || ''; $('f-dbis').value = F.dankeschoen.bis || ''; }
+  markieren();
+}
+/** Einsatzliste aus erster Nacht und Anzahl neu bilden; bestehende Naechte behalten ihre Dienstart. */
+function einsatzNeu() {
+  const alt = Object.fromEntries((F.einsatz || []).map((n) => [n.datum, n]));
+  const n = Number(F.naechte) || 0;
+  F.einsatz = [];
+  if (F.ersteNacht && n > 0) for (let i = 0; i < n; i++) { const d = VV.plusTage(F.ersteNacht, i); F.einsatz.push(alt[d] || { datum: d, dienst: F.dienstStandard || 'nacht12' }); }
+  renderLeistung(); konditionenSpeichern();
 }
 function renderSumme() {
   if (!W) return;
-  const r = VV.berechne(F, W);
+  const r = VV.berechne(dokDaten(), W);
   const el = $('summe'); el.textContent = '';
   const z = (t) => { const d = document.createElement('div'); d.textContent = t; el.appendChild(d); return d; };
-  z('Nachtpauschale: ' + (r.pauschale_cents != null ? VV.eur(r.pauschale_cents) : '—'));
+  r.posten.forEach((x) => z(x.anzahl + ' Nächte · ' + VV.dienstName(W, x.dienst) + ' · ' + x.von + '–' + x.bis + ' Uhr × ' + VV.eur(x.preis_cents)));
   const s = z('Voraussichtliche Gesamtvergütung: ');
   const st = document.createElement('strong'); st.textContent = r.summe_cents != null ? VV.eur(r.summe_cents) : '—'; s.appendChild(st);
-  if (r.naechte > 0 && r.pauschale_cents != null) z(r.naechte + ' Nächte × ' + VV.eur(r.pauschale_cents));
-  const w = $('dauer-warn'); const dau = VV.dauer(F.von, F.bis);
-  if (dau != null && dau !== Number(W.modelle.A.stunden)) {
-    w.hidden = false; w.textContent = 'Hinweis: ' + F.von + '–' + F.bis + ' sind ' + String(dau).replace('.', ',') + ' Stunden, vereinbart sind ' + W.modelle.A.stunden + '.';
-  } else w.hidden = true;
+  if (r.tag) z('Tagbegleitung angeboten: ' + VV.eur(r.tag.preis_cents) + ' je Dienst (nicht in der Summe)');
+  const w = $('dauer-warn'); const hinweise = [];
+  r.posten.forEach((x) => { const dau = VV.dauer(x.von, x.bis); if (dau != null && dau !== Number(x.stunden)) hinweise.push(x.von + '–' + x.bis + ' sind ' + String(dau).replace('.', ',') + ' Stunden, vereinbart sind ' + x.stunden + '.'); });
+  w.hidden = !hinweise.length; w.textContent = hinweise.length ? 'Hinweis: ' + hinweise.join(' ') : '';
+  renderKondStand();
+}
+/** Stand der Preise dieses Auftrags: Standard, abweichend + frei, oder abweichend ohne Freigabe (mit Knopf). */
+function renderKondStand() {
+  const el = $('kond-stand'); el.textContent = '';
+  if (!W || !F) { el.hidden = true; return; }
+  const abw = VV.konditionenAbweichend(F, W);
+  el.hidden = !abw;
+  if (!abw) return;
+  el.classList.toggle('offen', F.konditionenFrei === true);
+  if (F.konditionenFrei === true) { el.textContent = 'Abweichende Preise für diesen Auftrag sind freigegeben.'; return; }
+  el.appendChild(document.createTextNode('Abweichende Preise — Versand gesperrt, bis ein Vorstandsmitglied sie für diesen Auftrag freigibt. '));
+  if (F.vorgang && navigator.onLine) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'vv-knopf'; b.textContent = 'Preise freigeben';
+    b.onclick = async () => {
+      b.disabled = true;
+      const g = await konditionenSpeichern(true);
+      if (!g) { b.disabled = false; return; }
+      const r = await LPR.vertragVorortKonditionenFreigeben(F.vorgang.id);
+      if (!r.ok) { toast('Nicht freigegeben: ' + r.error, 'warn'); b.disabled = false; return; }
+      F.konditionenFrei = true; speichern(); renderSumme(); renderGate(); pdfVeraltet();
+      toast('Preise für diesen Auftrag freigegeben.');
+    };
+    el.appendChild(b);
+  } else el.appendChild(document.createTextNode('(Freigabe braucht Netz und eine reservierte Nummer.)'));
+}
+let kondUhr = null;
+/** Preise dieses Auftrags in die Datenbank (nur Cent-Betraege, keine Personendaten). */
+function konditionenSpeichern(sofort) {
+  clearTimeout(kondUhr);
+  const los = async () => {
+    if (!F || !F.vorgang || !navigator.onLine || !W) return false;
+    const r = await LPR.vertragVorortKonditionen(F.vorgang.id, VV.konditionen(dokDaten(), W));
+    if (!r.ok) { toast('Preise nicht gespeichert: ' + r.error, 'warn'); return false; }
+    F.konditionenFrei = r.frei; speichern(); renderKondStand(); renderGate();
+    return true;
+  };
+  if (sofort) return los();
+  kondUhr = setTimeout(los, 600);
+  return Promise.resolve(true);
 }
 function feldGeaendert(el) {
   const pfad = el.dataset.feld; let v = el.value;
   if (pfad === 'naechte') {
-    v = v === '' ? '' : Math.max(0, parseInt(v, 10) || 0);
+    v = v === '' ? '' : Math.max(0, Math.min(366, parseInt(v, 10) || 0));
     F.naechte = v;
     F.letzteNacht = (v > 0 && F.ersteNacht) ? VV.plusTage(F.ersteNacht, v - 1) : '';
     $('f-letzte').value = F.letzteNacht;
+    einsatzNeu();
   } else if (pfad === 'letzteNacht') {
     F.letzteNacht = v;
     const n = VV.naechteZwischen(F.ersteNacht, v);
     F.naechte = n > 0 ? n : '';
     $('f-naechte').value = F.naechte;
+    einsatzNeu();
   } else if (pfad === 'ersteNacht') {
     F.ersteNacht = v;
     if (Number(F.naechte) > 0 && v) { F.letzteNacht = VV.plusTage(v, Number(F.naechte) - 1); $('f-letzte').value = F.letzteNacht; }
+    einsatzNeu();
   } else if (pfad === 'datum') {
     F.datum = v; F.kvGueltigBis = v ? VV.plusTage(v, 14) : '';
   } else {
@@ -492,10 +660,16 @@ function feldGeaendert(el) {
 }
 
 // ── Schritte ─────────────────────────────────────────────────────────────
-function sichtbareSchritte() { return F.art === 'kv' ? [1, 2, 3, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8]; }
+function sichtbareSchritte() {
+  if (F.art === 'kv') return [1, 2, 3, 7, 8];
+  const a = abschluss();
+  if (a === 'scan') return [1, 2, 3, 4, 6, 7, 8];     // Erklaerungen kreuzt die Kundin auf Papier an
+  if (a === 'email') return [1, 2, 3, 4, 5, 7, 8];    // niemand unterschreibt
+  return [1, 2, 3, 4, 5, 6, 7, 8];
+}
 const SCHRITT_NAME = { 1: 'Leistung', 2: 'Auftraggeberin', 3: 'Person & Einrichtung', 4: 'Lesen', 5: 'Erklärungen', 6: 'Unterschriften', 7: 'Vorschau', 8: 'Senden' };
 function renderSchritte() {
-  SCHRITT_NAME[6] = abschluss() === 'muendlich' ? 'Unterschrift' : 'Unterschriften';
+  SCHRITT_NAME[6] = abschluss() === 'vorort' ? 'Unterschriften' : 'Unterschrift';
   const nav = $('schritte'); nav.textContent = '';
   sichtbareSchritte().forEach((n, i) => {
     const b = document.createElement('button'); b.type = 'button';
@@ -508,7 +682,7 @@ function zeige(n) {
   document.querySelectorAll('[data-schritt]').forEach((k) => { k.hidden = Number(k.dataset.schritt) !== n; });
   document.querySelectorAll('[data-nur]').forEach((e) => { if (!e.hasAttribute('data-schritt')) e.hidden = e.dataset.nur !== F.art; });
   document.querySelectorAll('[data-schritt][data-nur]').forEach((k) => { if (k.dataset.nur !== F.art) k.hidden = true; });
-  document.querySelectorAll('[data-abschluss]').forEach((e) => { e.hidden = e.dataset.abschluss !== abschluss(); });
+  document.querySelectorAll('[data-abschluss]').forEach((e) => { e.hidden = e.dataset.abschluss.split(' ').indexOf(abschluss()) < 0; });
   renderSchritte();
   if (n === 4) renderLesen();
   if (n === 6) renderUnterschriften();
@@ -521,7 +695,10 @@ function schritt(delta) {
   const j = Math.min(s.length - 1, Math.max(0, i + delta)); zeige(s[j]);
 }
 
-function dokDaten() { return Object.assign({}, F, { naechte: Number(F.naechte) || 0, modell: 'A', abschluss: abschluss(), bestaetigtAm: abschluss() === 'muendlich' ? heute() : '' }); }
+function dokDaten() {
+  const a = abschluss();
+  return Object.assign({}, F, { naechte: Number(F.naechte) || 0, abschluss: a, bestaetigtAm: a === 'muendlich' || a === 'email' ? heute() : '' });
+}
 function renderLesen() {
   if (!W) return;
   // Unterschriften nicht im Lesetext: die entstehen erst in Schritt 6.
@@ -548,13 +725,13 @@ function fehltListe(el, liste) {
   el.appendChild(ul);
 }
 function renderUnterschriften() {
-  const fehlt = VV.pflichtfehlt(dokDaten(), 'vertrag').filter((t) => NUR_UNTERSCHRIFT.indexOf(t) < 0);
+  const fehlt = VV.pflichtfehlt(dokDaten(), 'vertrag', W).filter((t) => NUR_UNTERSCHRIFT.indexOf(t) < 0);
   fehltListe($('fehlt6'), fehlt);
   $('sig-bereich').hidden = fehlt.length > 0;
   if (fehlt.length) return;
   sigWer().forEach((wer) => sigInit(wer));
 }
-function sigWer() { return abschluss() === 'muendlich' ? ['verein'] : ['kundin', 'verein']; }
+function sigWer() { const d = dokDaten(); return [].concat(VV.kundinAmTablet(d) ? ['kundin'] : [], VV.vereinUnterschreibt(d) ? ['verein'] : []); }
 const SIG = { kundin: { ctx: null, ink: false, verdrahtet: false }, verein: { ctx: null, ink: false, verdrahtet: false } };
 // Muster aus einsatz.html: Pointer ODER Touch, Canvas bei jedem Betreten neu vermessen.
 function sigInit(wer) {
@@ -624,15 +801,16 @@ function pdfVeraltet() {
 }
 function vorschauFehlt() {
   const d = dokDaten();
-  const f = VV.pflichtfehlt(d, F.art);
+  const f = VV.pflichtfehlt(d, F.art, W);
   if (F.art === 'vertrag') {
-    if (abschluss() !== 'muendlich' && !F.unterschriften.kundin) f.push('Unterschrift Auftraggeberin / Auftraggeber');
-    if (!F.unterschriften.verein) f.push('Unterschrift Verein');
+    if (VV.kundinAmTablet(d) && !F.unterschriften.kundin) f.push('Unterschrift Auftraggeberin / Auftraggeber');
+    if (VV.vereinUnterschreibt(d) && !F.unterschriften.verein) f.push('Unterschrift Verein');
   }
   if (!F.vorgang) f.push(navigator.onLine ? 'Nummer wird gerade reserviert …' : 'Nummer fehlt: Gerät war beim Anlegen offline. Mit Netz wird sie automatisch geholt.');
   return f;
 }
 function renderVorschauStand() {
+  konditionenSpeichern(true);
   const f = vorschauFehlt();
   fehltListe($('fehlt7'), f);
   $('btn-pdf').disabled = f.length > 0 || !W;
@@ -641,7 +819,8 @@ function renderVorschauStand() {
 async function pdfErzeugen() {
   const b = $('btn-pdf'); b.disabled = true; b.textContent = 'PDF wird erzeugt …';
   try {
-    const g = VV.gate(W, F.art);
+    await konditionenSpeichern(true);
+    const g = VV.gate(W, F.art, dokDaten());
     const html = F.art === 'kv' ? VV.kvHtml(dokDaten(), W, LPR.VEREIN) : VV.paketHtml(dokDaten(), W, LPR.VEREIN);
     const kennung = F.art === 'kv' ? 'KV-Nr. ' + F.nummern.kv : 'Vertrags-Nr. ' + F.nummern.vertrag;
     const blob = await VertragVorortPdf.erzeugen(html, { verein: LPR.VEREIN, entwurf: !g.freigegeben, kennung });
@@ -664,7 +843,10 @@ async function renderSenden() {
   b.disabled = true; $('senden-haengt').hidden = true; $('senden-ok').hidden = true;
   if (!navigator.onLine) { t.textContent = 'Kein Netz. Das PDF lässt sich in der Vorschau speichern; gesendet wird, sobald wieder Netz da ist.'; return; }
   t.textContent = 'Prüfe Freigabe und Stand …';
-  MODUS = await LPR.vertragVorortFunktion({ aktion: 'stand', art: F.art });
+  await konditionenSpeichern(true);
+  const rStand = VV.berechne(dokDaten(), W);
+  MODUS = await LPR.vertragVorortFunktion({ aktion: 'stand', art: F.art, vorgang_id: F.vorgang && F.vorgang.id,
+    dienste: rStand.posten.map((x) => x.dienst).concat(rStand.tag ? ['tag4'] : []) });
   if (!MODUS || MODUS.ok === false) { t.textContent = 'Versanddienst nicht erreichbar: ' + ((MODUS && MODUS.fehler) || 'unbekannt'); return; }
   if (F.vorgang) {
     const st = await LPR.vertragVorortStand(F.vorgang.id);
@@ -677,7 +859,7 @@ async function renderSenden() {
   const fehlt = vorschauFehlt();
   if (fehlt.length) { t.textContent = 'Erst vollständig ausfüllen und unterschreiben (siehe Vorschau).'; return; }
   if (!pdfBlob || !pdfAktuell) { t.textContent = 'Bitte zuerst in der Vorschau das PDF (neu) erzeugen und ansehen.'; return; }
-  if (!MODUS.freigegeben && !MODUS.test) { t.textContent = 'Versand gesperrt: Die Freigabe durch den Vorstand fehlt.'; return; }
+  if (!MODUS.freigegeben && !MODUS.test) { t.textContent = 'Versand gesperrt: Es fehlt die Freigabe durch den Vorstand für: ' + ((MODUS.fehlt || []).join(', ') || 'unbekannt') + '.'; return; }
   t.textContent = MODUS.test
     ? 'TESTMODUS: Die Mail geht nur an ' + MODUS.test_an + ', nicht an die Kundin. Der Vorgang wird danach als Test verworfen.'
     : 'Bereit. Vor dem Versand werden Empfänger und Anhang noch einmal angezeigt.';
@@ -695,6 +877,10 @@ function sendenFragen() {
   $('ds-titel').textContent = MODUS.test ? 'Testversand?' : 'Jetzt an die Kundin senden?';
   $('ds-hinweis').textContent = F.art === 'kv'
     ? 'Kostenvoranschlag. Nach dem Versand wird der Entwurf auf diesem Gerät gelöscht.'
+    : abschluss() === 'scan'
+    ? 'Vertrag mit Ihrer Unterschrift, Widerrufsbelehrung, Muster-Widerrufsformular, Kostenvoranschlag und Datenschutzinformation in einem PDF. Die Kundin unterschreibt auf Papier und schickt einen Scan oder ein Foto an vorstand@. Den Eingang vermerken Sie danach auf der Startseite. Der Entwurf auf diesem Gerät wird gelöscht.'
+    : abschluss() === 'email'
+    ? 'Vertrag ohne Unterschrift (Annahme per E-Mail, nur im Notfall) mit allen Anlagen in einem PDF. Die Annahme-Mail der Kundin geht an vorstand@; den Eingang vermerken Sie danach auf der Startseite. Der Entwurf auf diesem Gerät wird gelöscht.'
     : abschluss() === 'muendlich'
     ? 'Vertragsbestätigung (mündlich geschlossen) mit Widerrufsbelehrung, Muster-Widerrufsformular, Kostenvoranschlag und Datenschutzinformation in einem PDF. Die Antwort der Kundin geht an vorstand@. Nach dem Versand wird der Entwurf auf diesem Gerät gelöscht.'
     : 'Vertrag mit Widerrufsbelehrung, Muster-Widerrufsformular, Kostenvoranschlag und Datenschutzinformation in einem PDF. Nach dem Versand wird der Entwurf auf diesem Gerät gelöscht.';
@@ -713,9 +899,10 @@ async function senden() {
   const res = await LPR.vertragVorortFunktion({
     aktion: 'senden', vorgang_id: F.vorgang.id, an: String(F.kundin.email || '').trim(),
     betreff: mail.betreff, text: mail.text, dateiname: pdfName(), pdf_base64: await blobBase64(pdfBlob),
-    eckdaten: { modell: 'A', abschluss: abschluss(), erste_nacht: F.ersteNacht || null, letzte_nacht: F.letzteNacht || null,
+    eckdaten: { abschluss: abschluss(), dienste: r.dienste, tag4: !!r.tag, erste_nacht: r.erste || null, letzte_nacht: r.letzte || null,
       naechte: r.naechte > 0 ? r.naechte : null, betrag_cents: r.summe_cents,
-      unterschrift_kundin_am: abschluss() === 'muendlich' ? null : F.unterschriftAm.kundin, unterschrift_verein_am: F.unterschriftAm.verein }
+      unterschrift_kundin_am: VV.kundinAmTablet(d) ? F.unterschriftAm.kundin : null,
+      unterschrift_verein_am: VV.vereinUnterschreibt(d) ? F.unterschriftAm.verein : null }
   });
   $('dlg-senden').close();
   if (!res.ok) {
@@ -727,7 +914,7 @@ async function senden() {
   await IDB.loeschen();
   if (pdfUrl) URL.revokeObjectURL(pdfUrl);
   pdfUrl = null; pdfBlob = null; pdfAktuell = false; F = null;
-  $('arbeit').hidden = true; $('start').hidden = false; renderGate();
+  $('arbeit').hidden = true; $('start').hidden = false; renderGate(); renderOffen();
   toast(res.test ? 'Testversand an ' + res.an + ' verschickt (' + nr + ').' : 'Gesendet: ' + nr + '. Der Entwurf auf diesem Gerät ist gelöscht.');
 }
 async function sperreLoesen() {
@@ -745,6 +932,55 @@ async function neu(art, abschlussArt) {
   arbeitZeigen();
   nummerHolen();
 }
+let folgeArt = 'vertrag';
+function folgeFragen(art) {
+  if (!W) { toast('Ohne Preise kein Vertrag: bitte einmal mit Netz öffnen.', 'warn'); return; }
+  if (!navigator.onLine) { toast('Für einen Folgevertrag braucht es Netz (Vorgänger und Fall-Nr. kommen aus dem Portal).', 'warn'); return; }
+  folgeArt = art;
+  $('folge-titel').textContent = art === 'kv' ? 'Angepasster Kostenvoranschlag' : 'Folgevertrag';
+  $('folge-fehler').textContent = ''; $('f-vorgaenger').value = 'LPR-V-' + new Date().getFullYear() + '-';
+  $('dlg-folge').showModal();
+}
+/** Reserviert die Nummern mit Vorgaenger und uebernimmt dessen Eckdaten (keine Personendaten — die stehen nicht im Portal). */
+async function folgeAnlegen() {
+  const nr = $('f-vorgaenger').value.trim().toUpperCase();
+  if (!/^LPR-V-\d{4}-\d{3}$/.test(nr)) { $('folge-fehler').textContent = 'Bitte eine Vertrags-Nr. wie LPR-V-2026-005 eingeben.'; return; }
+  $('folge-los').disabled = true;
+  const res = await LPR.vertragVorortReservieren(folgeArt, nr);
+  $('folge-los').disabled = false;
+  if (!res.ok) { $('folge-fehler').textContent = res.error; return; }
+  $('dlg-folge').close();
+  const v = res.vorgang, vg = v.vorgaenger || {};
+  F = leererEntwurf(folgeArt);
+  F.vorgang = v;
+  F.nummern = { vertrag: v.vertrags_nr || '', kv: v.kv_nr || '', fall: v.fall_nr || '' };
+  const altKond = vg.konditionen || null;
+  F.folge = { vertrags_nr: vg.vertrags_nr, fall_nr: vg.fall_nr, erste_nacht: vg.erste_nacht, kv_nr: vg.kv_nr, kv_datum: vg.kv_datum, letzte_nacht: vg.letzte_nacht,
+    alt_cents: altKond && altKond.nacht12 ? altKond.nacht12 : (vg.betrag_cents && vg.naechte ? Math.round(vg.betrag_cents / vg.naechte) : null) };
+  if (vg.letzte_nacht) F.ersteNacht = VV.plusTage(vg.letzte_nacht, 1);
+  await IDB.schreiben(F);
+  arbeitZeigen();
+  konditionenSpeichern(true);
+  toast('Angelegt mit Fall-Nr. ' + (v.fall_nr || '—') + '. Namen und Anschriften stehen nicht im Portal und sind neu einzutragen.');
+}
+/** Startseite: versendete Vertraege, deren Scan oder Annahme-Mail noch nicht vermerkt ist. */
+async function renderOffen() {
+  const box = $('offen-box'), t = $('offen-tab');
+  if (!navigator.onLine) { box.hidden = true; return; }
+  const r = await LPR.vertragVorortOffen();
+  t.textContent = '';
+  if (!r.ok || !r.liste.length) { box.hidden = true; return; }
+  box.hidden = false;
+  r.liste.forEach((v) => {
+    const tr = t.insertRow();
+    tr.insertCell().textContent = v.vertrags_nr + ' · ' + (v.abschluss === 'scan' ? 'Scan erwartet' : 'Annahme-Mail erwartet');
+    tr.insertCell().textContent = 'versendet ' + new Date(v.versendet_am).toLocaleDateString('de-DE');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'vv-knopf';
+    b.textContent = v.abschluss === 'scan' ? 'Unterschrift eingegangen' : 'Annahme eingegangen';
+    b.onclick = async () => { b.disabled = true; const x = await LPR.vertragVorortAngenommen(v.id); if (!x.ok) { toast(x.error, 'warn'); b.disabled = false; return; } toast('Vermerkt: ' + v.vertrags_nr); renderOffen(); };
+    tr.insertCell().appendChild(b);
+  });
+}
 function verwerfenFragen() { $('dlg-verwerfen').showModal(); }
 async function verwerfen() {
   $('dlg-verwerfen').close();
@@ -758,7 +994,7 @@ async function verwerfen() {
   if (pdfUrl) { URL.revokeObjectURL(pdfUrl); pdfUrl = null; }
   pdfBlob = null; pdfAktuell = false;
   $('pdf-rahmen').removeAttribute('src');
-  $('arbeit').hidden = true; $('start').hidden = false; renderGate();
+  $('arbeit').hidden = true; $('start').hidden = false; renderGate(); renderOffen();
   toast('Verworfen. Auf diesem Gerät ist nichts mehr gespeichert.');
 }
 function arbeitZeigen() {
@@ -794,12 +1030,24 @@ async function init() {
   document.querySelectorAll('input[name="abschluss"]').forEach((r) => r.addEventListener('change', () => { F.abschluss = r.value; felderFuellen(); pdfVeraltet(); speichern(); zeige(aktSchritt); }));
   document.querySelectorAll('input[name="grund"]').forEach((r) => r.addEventListener('change', () => { F.vertretungsgrund = r.value; markieren(); pdfVeraltet(); speichern(); }));
   document.querySelectorAll('[data-erkl]').forEach((c) => c.addEventListener('change', () => { F.erkl[c.dataset.erkl] = c.checked; markieren(); pdfVeraltet(); speichern(); }));
+  $('f-alle').addEventListener('change', () => { F.dienstStandard = $('f-alle').value; (F.einsatz || []).forEach((n) => { n.dienst = F.dienstStandard; }); renderLeistung(); renderSumme(); pdfVeraltet(); speichern(); konditionenSpeichern(); });
+  $('f-tag').addEventListener('change', () => { F.tagAngebot = $('f-tag').checked; renderLeistung(); renderSumme(); pdfVeraltet(); speichern(); konditionenSpeichern(); });
+  $('f-dank').addEventListener('change', () => {
+    F.dankeschoen = $('f-dank').checked ? { von: (F.folge && F.folge.erste_nacht) || '', bis: (F.folge && F.folge.letzte_nacht) || '' } : null;
+    renderLeistung(); pdfVeraltet(); speichern();
+  });
+  ['f-dvon', 'f-dbis'].forEach((id) => $(id).addEventListener('change', () => { if (!F.dankeschoen) return; F.dankeschoen[id === 'f-dvon' ? 'von' : 'bis'] = $(id).value; pdfVeraltet(); speichern(); }));
   await werteLaden();
   await verwerfenQueueAbarbeiten();
   let e = null;
   try { e = await IDB.lesen(); } catch (x) { toast('Gerätespeicher nicht verfügbar (privates Fenster?). Eingaben gehen beim Schließen verloren.', 'warn'); }
-  if (e) { F = e; arbeitZeigen(); nummerHolen(); }
-  else { $('start').hidden = false; }
+  if (e && W) {
+    const alt = entwurfAuffrischen(e);
+    F = e; arbeitZeigen(); nummerHolen();
+    if (alt) { speichern(); toast('Älterer Entwurf übernommen: alle Nächte als ' + VV.dienstName(W, 'nacht12') + ', Standardpreise. Bitte Nächte und Preise prüfen.', 'warn'); }
+  } else if (e) {
+    toast('Entwurf vorhanden, aber Preise fehlen auf diesem Gerät — bitte einmal mit Netz öffnen.', 'warn'); $('start').hidden = false;
+  } else { $('start').hidden = false; renderOffen(); }
 }
 init();
 </script>

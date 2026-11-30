@@ -26,7 +26,10 @@
   // 2026-11-24-3: ein Modell (12 h), Ausfallpauschale und Storno raus, Variante
   // "muendlich geschlossen, Bestaetigung per Mail" (Eric, 24.11.2026 nach dem Termin).
   // 2026-11-27-1: § 10 Abs. 3 Familienbericht (Familienzugang, Migration CM/CN).
-  var FASSUNG = '2026-11-27-1';
+  // 2026-11-30-1: mehrere Dienstarten je Vertrag (Einsatzliste), Preise je Auftrag,
+  // Folgevertrag, angepasster KV mit Tagbegleitung, Abschluss per Scan oder E-Mail
+  // (Briefing 27.11.2026, Anlage A; Migration CP). Einzelne Dienstart = alter Wortlaut.
+  var FASSUNG = '2026-11-30-1';
   // Eigene Fassung, seit die Datenschutzinformation am 24.11.2026 fertig
   // geschrieben wurde (Pruefvermerke aufgeloest). Muss zu vertrag_werte
   // (fassung_datenschutz) und vertrag_vorort_gate() passen.
@@ -107,61 +110,202 @@
       + ' role="img" aria-label="' + (an === true ? 'angekreuzt' : 'nicht angekreuzt') + '"></span>';
   }
 
-  // ── Werte und Gate ──────────────────────────────────────────────────────
+  // ── Werte, Einsatzliste und Gate ────────────────────────────────────────
+
+  /** Dienstarten in fester Reihenfolge (Schluessel wie in vertrag_werte ohne "dienst_"). */
+  var DIENSTE = ['nacht12', 'nacht8'];
+  var TAG = 'tag4';
 
   /**
-   * Die Nachtpauschale des Modells und alles, was daraus folgt.
-   * Seit Fassung 2026-11-24-3 gibt es nur EIN Modell (A).
-   * werte: { modelle: { A: {stunden, pauschale_cents} },
-   *          zusatzstunde_cents, steuerhinweis, freigabe: {...} }
+   * Werte aus vertrag_werte. Neu (Fassung 2026-11-30-1):
+   *   werte.dienste = { nacht12: {bezeichnung, stunden, von, bis, betrag_cents}, nacht8: …, tag4: … }
+   * Alt (bis 2026-11-27-1) gab es nur werte.modelle.A — das wird hier als nacht12 gelesen.
    */
-  function berechne(d, werte) {
+  function dienstWerte(werte) {
+    if (werte && werte.dienste) return werte.dienste;
     var m = werte && werte.modelle && werte.modelle.A;
-    var naechte = Number(d && d.naechte) || 0;
-    if (!m) return { pauschale_cents: null, naechte: naechte, summe_cents: null };
-    var p = Number(m.pauschale_cents);
-    return { pauschale_cents: p, naechte: naechte, summe_cents: naechte > 0 ? naechte * p : null, stunden: m.stunden };
+    return m ? { nacht12: { bezeichnung: 'Nachtbegleitung', stunden: m.stunden, von: '', bis: '', betrag_cents: m.pauschale_cents } } : {};
+  }
+
+  /** Preis dieses Auftrags (Konditionen) — sonst der Standardvorschlag aus vertrag_werte. */
+  function preis(d, werte, key) {
+    var k = (d && d.konditionen) || {};
+    if (k[key] != null && isFinite(Number(k[key]))) return Number(k[key]);
+    if (key === 'zusatzstunde') return werte ? Number(werte.zusatzstunde_cents) : null;
+    var w = dienstWerte(werte)[key];
+    return w ? Number(w.betrag_cents) : null;
+  }
+
+  /** Uhrzeit einer Dienstart in diesem Vertrag (Eingabe, sonst Regelzeit). */
+  function zeit(d, werte, key) {
+    var z = (d && d.zeiten && d.zeiten[key]) || {};
+    var w = dienstWerte(werte)[key] || {};
+    // Alte Entwuerfe: von/bis galten fuer die eine Dienstart.
+    var altVon = key === 'nacht12' ? d && d.von : '', altBis = key === 'nacht12' ? d && d.bis : '';
+    return { von: z.von || altVon || w.von || '', bis: z.bis || altBis || w.bis || '' };
   }
 
   /**
-   * Ist das Dokument freigegeben? Nur wenn ALLE Werte und die Fassung des
-   * Wortlauts eine Freigabe des Vorstands tragen (seit Migration CC jedes
-   * Vorstandsmitglied, einzelvertretungsberechtigt). Der Server prueft dasselbe
-   * noch einmal vor dem Versand — diese Funktion steuert nur Banner und Knopf.
+   * Einsatzliste: je Nacht {datum, dienst, von, bis}; von/bis nur, wenn diese Nacht abweicht.
+   * Alte Entwuerfe ohne Liste: alle Naechte 12 Stunden, erste Nacht ggf. mit eigener Uhrzeit.
    */
-  function gate(werte, art) {
+  function einsatzListe(d) {
+    if (d && Array.isArray(d.einsatz) && d.einsatz.length) {
+      return d.einsatz.filter(function (n) { return n && /^\d{4}-\d{2}-\d{2}$/.test(n.datum) && DIENSTE.indexOf(n.dienst) >= 0; })
+        .slice().sort(function (a, b) { return a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0; });
+    }
+    var n = Number(d && d.naechte) || 0;
+    if (!(n > 0) || leer(d.ersteNacht)) return [];
+    var l = [];
+    for (var i = 0; i < n; i++) l.push({ datum: plusTage(d.ersteNacht, i), dienst: 'nacht12' });
+    if (!leer(d.ersteNachtVon) && !leer(d.ersteNachtBis)) { l[0].von = d.ersteNachtVon; l[0].bis = d.ersteNachtBis; }
+    return l;
+  }
+
+  function tagAngebot(d) { return !!(d && d.tagAngebot === true); }
+
+  /**
+   * Die Rechnung. Liefert je benutzter Dienstart einen Posten mit Preis und Naechten.
+   * Summe = Summe der einzelnen Naechte × Preis ihrer Dienstart (Tagbegleitung zaehlt nicht mit).
+   */
+  function berechne(d, werte) {
+    var liste = einsatzListe(d || {});
+    var dw = dienstWerte(werte);
+    var posten = [];
+    DIENSTE.forEach(function (key) {
+      var daten = liste.filter(function (n) { return n.dienst === key; }).map(function (n) { return n.datum; });
+      if (!daten.length) return;
+      var w = dw[key] || {};
+      var z = zeit(d || {}, werte, key);
+      posten.push({ dienst: key, bezeichnung: w.bezeichnung || 'Nachtbegleitung', stunden: w.stunden,
+        von: z.von, bis: z.bis, preis_cents: preis(d, werte, key), daten: daten, anzahl: daten.length });
+    });
+    var abw = liste.filter(function (n) {
+      if (leer(n.von) || leer(n.bis)) return false;
+      var z = zeit(d || {}, werte, n.dienst);
+      return n.von !== z.von || n.bis !== z.bis;
+    }).map(function (n) { return { datum: n.datum, von: n.von, bis: n.bis }; });
+    var naechte = liste.length;
+    var fehltPreis = posten.some(function (p) { return !(p.preis_cents >= 0); });
+    var summe = naechte > 0 && !fehltPreis ? posten.reduce(function (s, p) { return s + p.anzahl * p.preis_cents; }, 0) : null;
+    var r = { posten: posten, naechte: naechte, summe_cents: summe, gemischt: posten.length > 1, abw: abw,
+      erste: naechte ? liste[0].datum : '', letzte: naechte ? liste[naechte - 1].datum : '',
+      zusatzstunde_cents: preis(d, werte, 'zusatzstunde'),
+      tag: tagAngebot(d) ? { stunden: (dw[TAG] || {}).stunden, preis_cents: preis(d, werte, TAG), bezeichnung: (dw[TAG] || {}).bezeichnung || 'Tagbegleitung' } : null,
+      dienste: {} };
+    posten.forEach(function (p) { r.dienste[p.dienst] = p.anzahl; });
+    // Rueckwaerts: eine Dienstart wie bisher (Fassung 2026-11-27-1).
+    if (posten.length === 1) { r.pauschale_cents = posten[0].preis_cents; r.stunden = posten[0].stunden; }
+    else if (!posten.length) { var p0 = preis(d, werte, 'nacht12'); r.pauschale_cents = p0; r.stunden = (dw.nacht12 || {}).stunden; }
+    return r;
+  }
+
+  /** Weicht ein Preis dieses Auftrags vom Standardvorschlag ab? Dann braucht er eine eigene Freigabe. */
+  function konditionenAbweichend(d, werte) {
+    var k = (d && d.konditionen) || {};
+    var dw = dienstWerte(werte);
+    return Object.keys(k).some(function (key) {
+      var std = key === 'zusatzstunde' ? werte && werte.zusatzstunde_cents : (dw[key] || {}).betrag_cents;
+      return k[key] != null && Number(k[key]) !== Number(std);
+    });
+  }
+
+  /** Konditionen, wie sie an die Datenbank gehen: nur benutzte Dienstarten und die Zusatzstunde. */
+  function konditionen(d, werte) {
+    var r = berechne(d, werte), k = {};
+    r.posten.forEach(function (p) { k[p.dienst] = p.preis_cents; });
+    if (r.tag) k[TAG] = r.tag.preis_cents;
+    k.zusatzstunde = r.zusatzstunde_cents;
+    return k;
+  }
+
+  /** Name einer Dienstart fuer Hinweise, aus den Werten (keine festen Stunden im Template). */
+  function dienstName(werte, key) {
+    var w = dienstWerte(werte)[key] || {};
+    return (w.bezeichnung || key) + (w.stunden ? ' ' + w.stunden + ' Stunden' : '');
+  }
+
+  /**
+   * Ist das Dokument freigegeben? Nur wenn Zusatzstunde und Steuerhinweis, jede benutzte
+   * Dienstart, die Preise dieses Auftrags (falls abweichend) und die Fassung des Wortlauts
+   * eine Freigabe des Vorstands tragen. Der Server prueft dasselbe vor dem Versand noch
+   * einmal — diese Funktion steuert nur Banner und Knopf.
+   */
+  function gate(werte, art, d) {
     var f = (werte && werte.freigabe) || {};
     var fehlt = [];
-    if (f.werte !== true) fehlt.push('Nachtpauschale, Zusatzstunde und Steuerhinweis');
+    if (f.werte !== true) fehlt.push(werte && werte.dienste ? 'Zusatzstunde und Steuerhinweis' : 'Nachtpauschale, Zusatzstunde und Steuerhinweis');
+    if (d && werte && werte.dienste) {
+      var r = berechne(d, werte), fd = f.dienste || {};
+      var benutzt = r.posten.map(function (p) { return p.dienst; }).concat(r.tag ? [TAG] : []);
+      benutzt.forEach(function (key) { if (fd[key] !== true) fehlt.push('Dienstart ' + dienstName(werte, key)); });
+      if (konditionenAbweichend(d, werte) && d.konditionenFrei !== true) fehlt.push('Preise dieses Auftrags');
+    }
     if (art !== 'kv' && f.vertrag !== true) fehlt.push('Wortlaut Dienstleistungsvertrag (Fassung ' + FASSUNG + ')');
     if (f.kv !== true) fehlt.push('Wortlaut Kostenvoranschlag (Fassung ' + FASSUNG + ')');
     if (art !== 'kv' && f.datenschutz !== true) fehlt.push('Datenschutzinformation (Fassung ' + FASSUNG_DATENSCHUTZ + ')');
     return { freigegeben: fehlt.length === 0, fehlt: fehlt };
   }
 
+  /** Abschlussart: vorort (Tablet), muendlich (Bestaetigung), scan (Papier + Scan), email (Textform, Notfall). */
+  function abschlussArt(d) {
+    var a = d && d.abschluss;
+    return a === 'muendlich' || a === 'scan' || a === 'email' ? a : 'vorort';
+  }
+  /** Vertrag muendlich geschlossen, Bestaetigung per Mail (§ 312f Abs. 1 BGB) statt Unterschrift der Kundin. */
+  function muendlich(d) { return abschlussArt(d) === 'muendlich'; }
+  /** Unterschreibt die Kundin auf dem Tablet? Nur beim Abschluss vor Ort. */
+  function kundinAmTablet(d) { return abschlussArt(d) === 'vorort'; }
+  /** Unterschreibt der Verein? Nicht bei Annahme per E-Mail (Textform ohne Unterschrift). */
+  function vereinUnterschreibt(d) { return abschlussArt(d) !== 'email'; }
+
+  var MAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+
+  /** Naechte als Text: zusammenhaengende Tage als Spanne, z. B. "28.11.2026 und 30.11.–04.12.2026". */
+  function nachtListe(daten) {
+    var l = (daten || []).slice().sort();
+    var gruppen = [];
+    l.forEach(function (t) {
+      var g = gruppen[gruppen.length - 1];
+      if (g && plusTage(g[1], 1) === t) g[1] = t; else gruppen.push([t, t]);
+    });
+    var txt = gruppen.map(function (g) {
+      if (g[0] === g[1]) return datum(g[0]);
+      var a = datum(g[0]), b = datum(g[1]);
+      return (a.slice(6) === b.slice(6) ? a.slice(0, 6) : a) + '–' + b;
+    });
+    return txt.length > 1 ? txt.slice(0, -1).join(', ') + ' und ' + txt[txt.length - 1] : (txt[0] || '');
+  }
+
+  /** Naechte mit abweichender Uhrzeit. Nur die erste Nacht weicht ab: alter Wortlaut. */
+  function abwText(d, r) {
+    if (!r.abw.length) return '';
+    if (r.abw.length === 1 && r.abw[0].datum === r.erste) {
+      return 'Abweichend davon: erste Nacht (' + esc(datum(r.abw[0].datum)) + ') von ' + esc(r.abw[0].von) + ' Uhr bis ' + esc(r.abw[0].bis) + ' Uhr.';
+    }
+    return 'Abweichend davon: ' + r.abw.map(function (n) {
+      return 'Nacht vom ' + esc(datum(n.datum)) + ' von ' + esc(n.von) + ' Uhr bis ' + esc(n.bis) + ' Uhr';
+    }).join('; ') + '.';
+  }
+  // Kompatibel zu alten Aufrufen (Pruefskript): Text der Abweichungen fuer d.
+  function erstAbw(d) { return abwText(d, berechne(d, null)); }
+
   /**
    * Pflichtfelder — erst vor den Unterschriften geprueft (Briefing 3.).
    * Liefert eine Liste lesbarer Hinweise, leer = vollstaendig.
    */
-  /** Vertrag muendlich geschlossen, Bestaetigung per Mail (§ 312f Abs. 1 BGB) statt Unterschrift der Kundin. */
-  function muendlich(d) { return !!d && d.abschluss === 'muendlich'; }
-
-  var MAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
-  // Erste Nacht mit abweichender Uhrzeit (z. B. kurzfristiger Beginn um 22 statt 19 Uhr).
-  // Nur wenn beide Felder gesetzt sind und sich von der Regelzeit unterscheiden.
-  function erstAbw(d) {
-    if (!d || leer(d.ersteNachtVon) || leer(d.ersteNachtBis) || leer(d.ersteNacht)) return '';
-    if (d.ersteNachtVon === d.von && d.ersteNachtBis === d.bis) return '';
-    return 'Abweichend davon: erste Nacht (' + esc(datum(d.ersteNacht)) + ') von ' + esc(d.ersteNachtVon) + ' Uhr bis ' + esc(d.ersteNachtBis) + ' Uhr.';
-  }
-
-  function pflichtfehlt(d, art) {
+  function pflichtfehlt(d, art, werte) {
     var f = [];
     var k = (d && d.kundin) || {}, p = (d && d.person) || {}, e = (d && d.einrichtung) || {};
-    if (leer(d.von) || leer(d.bis)) f.push('Uhrzeit von/bis');
-    if (leer(d.ersteNacht)) f.push('Erste Nacht');
+    var r = berechne(d, werte || null);
+    if (r.posten.some(function (x) { return leer(x.von) || leer(x.bis); })) f.push('Uhrzeit von/bis');
+    if (!r.naechte) {
+      if (leer(d.ersteNacht)) f.push('Erste Nacht');
+      f.push('Anzahl Nächte bzw. letzte Nacht');
+    }
     if (leer(d.ersteNachtVon) !== leer(d.ersteNachtBis)) f.push('Uhrzeit der ersten Nacht: Beginn und Ende angeben');
-    if (!(Number(d.naechte) > 0)) f.push('Anzahl Nächte bzw. letzte Nacht');
+    if ((d.einsatz || []).some(function (n) { return n && leer(n.von) !== leer(n.bis); })) f.push('Uhrzeit einer Nacht: Beginn und Ende angeben');
+    if (d.folge && leer(d.folge.vertrags_nr)) f.push('Vorgängervertrag');
     if (leer(k.vorname) || leer(k.nachname)) f.push('Name der Auftraggeberin / des Auftraggebers');
     if (leer(k.strasse) || leer(k.plzOrt)) f.push('Anschrift der Auftraggeberin / des Auftraggebers');
     if (leer(k.email)) f.push('E-Mail-Adresse');
@@ -177,9 +321,15 @@
     if (leer(e.anschrift)) f.push('Anschrift der Einrichtung');
     if (leer(e.zustimmungAm) || leer(e.zustimmungDurch)) f.push('Zustimmung der Einrichtung (Datum und Name)');
     var er = d.erkl || {};
-    if (muendlich(d)) {
-      // Muendlich geschlossen: Empfang und Leistungsbeginn bestaetigt die Kundin per Antwortmail.
+    var a = abschlussArt(d);
+    if (a === 'muendlich' || a === 'email') {
+      // Empfang und Leistungsbeginn bestaetigt die Kundin per Antwortmail.
       if (er.emailPdf !== true) f.push('Erklärung: Einverständnis mit Versand per E-Mail (ohne sie kann das Portal nicht senden)');
+      if (leer(d.ort) || leer(d.datum)) f.push('Ort und Datum');
+      return f;
+    }
+    if (a === 'scan') {
+      // Die Kundin kreuzt die Erklaerungen auf dem Papier an und unterschreibt dort.
       if (leer(d.ort) || leer(d.datum)) f.push('Ort und Datum');
       return f;
     }
@@ -234,49 +384,95 @@
   function kvBlatt(d, werte, v, alsAnlage) {
     var k = d.kundin || {}, p = d.person || {}, e = d.einrichtung || {};
     var r = berechne(d, werte);
-    var mA = werte.modelle.A;
     var n = d.nummern || {};
+    var fo = d.folge || null;
+    var tag = r.tag;
     var h = [];
     if (alsAnlage) {
       h.push('<div class="vv-anlage-kopf">Anlage 3 zum Dienstleistungsvertrag Vertrags-Nr. ' + feld(n.vertrag) + '</div>');
     }
     h.push(kopf());
-    if (!alsAnlage) h.push(banner(gate(werte, 'kv')));
+    if (!alsAnlage) h.push(banner(gate(werte, 'kv', d)));
+    var titel = (fo ? 'Angepasster Kostenvoranschlag' : 'Kostenvoranschlag') + ' – '
+      + (tag ? 'Nacht- und Tagbegleitung' : 'Nachtbegleitung') + ' in Ihrer Einrichtung';
     h.push('<div class="vv-titel"><div class="vv-akzent"></div>'
-      + '<h1>Kostenvoranschlag – Nachtbegleitung in Ihrer Einrichtung</h1>'
+      + '<h1>' + titel + '</h1>'
       + '<div class="vv-meta">KV-Nr. ' + feld(n.kv) + ' · Datum ' + feld(datum(d.datum)) + ' · gültig bis '
-      + feld(datum(d.kvGueltigBis)) + ' · Ansprechpartner: Eric Borchert</div></div>');
+      + feld(datum(d.kvGueltigBis)) + ' · Ansprechpartner: Eric Borchert'
+      + (fo && !leer(fo.kv_nr) ? '<br>ersetzt KV-Nr. ' + esc(fo.kv_nr) + (leer(fo.kv_datum) ? '' : ' vom ' + esc(datum(fo.kv_datum))) : '')
+      + '</div></div>');
 
     h.push('<div class="vv-adresse">'
       + (leer(k.anrede) ? '' : esc(k.anrede) + '<br>')
       + feld(nameVoll(k)) + '<br>' + feld(k.strasse) + '<br>' + feld(k.plzOrt) + '</div>');
 
     h.push('<p>Guten Tag ' + feld(anredeName(k)) + ',</p>');
-    h.push('<p>vielen Dank für Ihre Anfrage und das freundliche Gespräch. Gern begleiten wir '
-      + feld(nameVoll(p)) + ' in den Nächten in ' + feld(e.name)
-      + ', damit sie in der neuen Umgebung zur Ruhe kommt und nicht allein ist.</p>');
+    var tagSatz = tag ? ' Für künftige kurze Einsätze am Tag finden Sie unten zusätzlich unser Angebot für eine Tagbegleitung.' : '';
+    if (fo) {
+      var dk = d.dankeschoen || null;
+      var dkSatz = dk && !leer(dk.von) && !leer(dk.bis) && fo.alt_cents != null && r.posten.length
+        ? ' Für die Nächte vom ' + feld(datum(dk.von), 'kurz') + ' bis ' + feld(datum(dk.bis), 'kurz') + ' berechnen wir als Dankeschön ebenfalls '
+          + eur(preis(d, werte, dk.dienst || r.posten[0].dienst)) + ' statt ' + eur(fo.alt_cents) + ' je Nacht.'
+        : '';
+      h.push('<p>vielen Dank für Ihr Vertrauen in den vergangenen Tagen. Gern begleiten wir '
+        + feld(nameVoll(p)) + ' weiterhin in den Nächten in ' + feld(e.name)
+        + '. Dieser angepasste Kostenvoranschlag gilt für die Nächte ab dem ' + feld(datum(r.erste), 'kurz')
+        + ' und ersetzt dafür den Kostenvoranschlag ' + feld(fo.kv_nr) + ' vom ' + feld(datum(fo.kv_datum), 'kurz') + '.'
+        + dkSatz + tagSatz + '</p>');
+    } else {
+      h.push('<p>vielen Dank für Ihre Anfrage und das freundliche Gespräch. Gern begleiten wir '
+        + feld(nameVoll(p)) + ' in den Nächten in ' + feld(e.name)
+        + ', damit sie in der neuen Umgebung zur Ruhe kommt und nicht allein ist.' + tagSatz + '</p>');
+    }
 
     h.push('<h2>Unsere Leistung je Nacht</h2>');
     h.push('<p>Eine geschulte Begleitperson des Vereins ist die vereinbarte Zeit durchgehend anwesend. Sie gibt Orientierung und Sicherheit, beruhigt, ist für Gespräche da und holt bei Bedarf das Pflegepersonal der Einrichtung. Pflegerische und medizinische Aufgaben bleiben bei der Einrichtung.</p>');
 
-    h.push('<table class="vv-tab"><thead><tr><th>Pos.</th><th>Leistung</th><th>Dauer</th><th class="r">Preis je Nacht</th></tr></thead><tbody>'
-      + '<tr><td>1</td><td>Nachtbegleitung, ' + esc(mA.stunden) + ' Stunden, ' + feld(d.von, 'kurz') + '–' + feld(d.bis, 'kurz') + ' Uhr' + (erstAbw(d) ? '<br><small>' + erstAbw(d) + '</small>' : '') + '</td>'
-      + '<td>' + esc(mA.stunden) + ' Std.</td><td class="r">' + eur(mA.pauschale_cents) + '</td></tr></tbody></table>');
+    var abw = abwText(d, r);
+    var posten = r.posten.length ? r.posten : [{ dienst: 'nacht12', bezeichnung: 'Nachtbegleitung', stunden: r.stunden, von: zeit(d, werte, 'nacht12').von, bis: zeit(d, werte, 'nacht12').bis, preis_cents: r.pauschale_cents }];
+    var zeilen = posten.map(function (x, i) {
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(x.bezeichnung) + ', ' + esc(x.stunden) + ' Stunden, ' + feld(x.von, 'kurz') + '–' + feld(x.bis, 'kurz') + ' Uhr'
+        + (i === posten.length - 1 && abw ? '<br><small>' + abw + '</small>' : '') + '</td>'
+        + '<td>' + esc(x.stunden) + ' Std.</td><td class="r">' + eur(x.preis_cents) + '</td></tr>';
+    });
+    if (tag) {
+      zeilen.push('<tr><td>' + (posten.length + 1) + '</td><td>' + esc(tag.bezeichnung) + ', ' + esc(tag.stunden) + ' Stunden, für künftige kurze Einsätze, auf Abruf<br><small>Uhrzeit nach Absprache</small></td>'
+        + '<td>' + esc(tag.stunden) + ' Std.</td><td class="r">' + eur(tag.preis_cents) + '</td></tr>');
+    }
+    h.push('<table class="vv-tab"><thead><tr><th>Pos.</th><th>Leistung</th><th>Dauer</th><th class="r">' + (tag ? 'Preis je Dienst' : 'Preis je Nacht') + '</th></tr></thead><tbody>'
+      + zeilen.join('') + '</tbody></table>');
 
-    h.push('<p class="vv-umfang"><b>Voraussichtlicher Umfang:</b> ' + feld(r.naechte > 0 ? String(r.naechte) : '', 'kurz')
-      + ' Nächte vom ' + feld(datum(d.ersteNacht), 'kurz') + ' bis ' + feld(datum(letzteNacht(d)), 'kurz') + '<br>'
-      + '<b>Voraussichtlicher Gesamtbetrag:</b> ' + (r.summe_cents != null ? '<b>' + eur(r.summe_cents) + '</b>' : feld('') + ' €') + '</p>');
+    var spanne = feld(r.naechte > 0 ? String(r.naechte) : '', 'kurz') + ' Nächte vom ' + feld(datum(r.erste || d.ersteNacht), 'kurz') + ' bis ' + feld(datum(r.letzte || letzteNacht(d)), 'kurz');
+    if (r.gemischt) {
+      h.push('<p class="vv-umfang"><b>Voraussichtlicher Umfang:</b> ' + spanne + ': '
+        + r.posten.map(function (x) { return esc(x.anzahl) + ' Nächte mit ' + esc(x.stunden) + ' Stunden (' + esc(nachtListe(x.daten)) + ')'; }).join(', ') + '<br>'
+        + '<b>Voraussichtlicher Gesamtbetrag:</b> '
+        + r.posten.map(function (x) { return esc(x.anzahl) + ' × ' + eur(x.preis_cents); }).join(' + ')
+        + ' = <b>' + eur(r.summe_cents) + '</b></p>');
+    } else {
+      h.push('<p class="vv-umfang"><b>Voraussichtlicher Umfang:</b> ' + spanne + '<br>'
+        + '<b>Voraussichtlicher Gesamtbetrag:</b> ' + (r.summe_cents != null ? '<b>' + eur(r.summe_cents) + '</b>' : feld('') + ' €') + '</p>');
+    }
+
+    if (tag) {
+      h.push('<h2>Tagbegleitung</h2><p>Auf Wunsch kommen wir auch tagsüber für vier Stunden, wenn Sie uns rechtzeitig Bescheid geben. Die Zeit lässt sich aktiv gestalten, zum Beispiel mit einem Spaziergang oder einem kleinen Ausflug an die frische Luft, soweit '
+        + feld(nameVoll(p)) + ' die Wege selbstständig gehen kann und die Einrichtung zustimmt. Anfahrt und Vorbereitung sind im Preis enthalten. Jeden Tagdienst vereinbaren wir einzeln in Textform (E-Mail genügt); er ist nicht Teil der oben genannten Nächte.</p>');
+    }
 
     h.push('<div class="vv-block"><h2>Im Preis enthalten</h2><ul>'
       + '<li>Kennenlerntermin vor Ort und Aufnahmegespräch zu Gewohnheiten, Tagesablauf und nächtlichen Routinen</li>'
       + '<li>Einsatzplanung und Abstimmung mit der Einrichtung</li>'
       + '<li>feste Ansprechperson im Verein für Sie als Angehörige</li>'
+      + '<li>telefonische Erreichbarkeit des Vereins rund um die Uhr</li>'
       + '<li>kurze Rückmeldung nach jeder Nacht</li>'
       + '<li>Abschlussgespräch</li></ul></div>');
 
-    h.push('<p>Zusätzliche Stunden nach Absprache: ' + eur(werte.zusatzstunde_cents) + ' je angefangene Stunde.</p>');
+    h.push('<p>Zusätzliche Stunden nach Absprache: ' + eur(r.zusatzstunde_cents) + ' je angefangene Stunde.</p>');
     h.push('<p>' + esc(werte.steuerhinweis) + '</p>');
-    h.push('<p>Dieser Kostenvoranschlag ist unverbindlich. Abgerechnet werden die tatsächlich geleisteten Nächte auf Grundlage des Leistungsnachweises. Verbindlich wird die Zusammenarbeit mit dem Dienstleistungsvertrag.</p>');
+    h.push('<p>Dieser Kostenvoranschlag ist unverbindlich. '
+      + (tag ? 'Abgerechnet werden die tatsächlich geleisteten Nächte und Tagdienste auf Grundlage des Leistungsnachweises.'
+             : 'Abgerechnet werden die tatsächlich geleisteten Nächte auf Grundlage des Leistungsnachweises.')
+      + ' Verbindlich wird die Zusammenarbeit mit dem Dienstleistungsvertrag.</p>');
 
     h.push('<div class="vv-wirkt"><h2 class="first">Ihr Auftrag wirkt weiter</h2>'
       + '<p>Leben Pflegen Reisen ist ein gemeinnütziger Verein. Niemand verdient hier an Gewinnen. Was nach Deckung unserer Kosten bleibt, fließt vollständig in unsere Arbeit: in Sitzwachen für Menschen, die nachts im Krankenhaus nicht allein sein sollen, in die Schulung unserer Ehrenamtlichen und in begleitete Reisen für Menschen mit Pflegebedarf und ihre Angehörigen. Mit Ihrer Rechnung ermöglichen Sie uns, mehr Gutes zu tun. Dafür danken wir Ihnen.</p></div>');
@@ -291,22 +487,43 @@
 
   function para(nr, html) { return '<p>(' + nr + ') ' + html + '</p>'; }
 
+  /** § 4 Abs. 1: eine Dienstart = alter Wortlaut, mehrere = Aufzaehlung mit Naechten (Anlage A). */
+  function einsatzzeiten(d, werte, r) {
+    var abw = abwText(d, r);
+    if (!r.gemischt) {
+      var x = r.posten[0] || { stunden: r.stunden, von: zeit(d, werte, 'nacht12').von, bis: zeit(d, werte, 'nacht12').bis };
+      return 'Einsatzzeit: <b>' + esc(x.stunden) + ' Stunden je Nacht</b>, von ' + feld(x.von, 'kurz') + ' Uhr bis ' + feld(x.bis, 'kurz') + ' Uhr.' + (abw ? ' ' + abw : '');
+    }
+    var abc = 'abcdefgh';
+    return 'Einsatzzeiten: ' + r.posten.map(function (x, i) {
+      return abc.charAt(i) + ') <b>' + esc(x.stunden) + ' Stunden je Nacht</b>, von ' + feld(x.von, 'kurz') + ' Uhr bis ' + feld(x.bis, 'kurz') + ' Uhr: Nächte ' + esc(nachtListe(x.daten));
+    }).join(', ') + '.' + (abw ? ' ' + abw : '');
+  }
+
   function vertragBlatt(d, werte, v) {
     var k = d.kundin || {}, p = d.person || {}, e = d.einrichtung || {}, ap = e.ansprech || {};
     var n = d.nummern || {}, er = d.erkl || {}, u = d.unterschriften || {};
     var r = berechne(d, werte);
-    var mA = werte.modelle.A;
     var mu = muendlich(d);
+    var art = abschlussArt(d);
+    var em = art === 'email';
+    var fo = d.folge || null;
     var h = [];
 
     h.push(kopf());
-    h.push(banner(gate(werte, 'vertrag')));
+    h.push(banner(gate(werte, 'vertrag', d)));
     h.push('<div class="vv-titel"><div class="vv-akzent"></div><h1>Dienstleistungsvertrag</h1>'
-      + '<div class="vv-unter">Nachtbegleitung in einer Pflege- oder Wohneinrichtung – Privatauftrag</div>'
+      + '<div class="vv-unter">Nachtbegleitung in einer Pflege- oder Wohneinrichtung – Privatauftrag'
+      + (fo ? ' · Folgevertrag zu Vertrags-Nr. ' + feld(fo.vertrags_nr) : '') + '</div>'
       + '<div class="vv-meta">Vertrags-Nr. ' + feld(n.vertrag) + (leer(n.fall) ? '' : ' · Fall-Nr. ' + esc(n.fall)) + '</div></div>');
     if (mu) {
       h.push('<div class="vv-block"><p><b>Vertragsbestätigung.</b> Die Parteien haben diesen Vertrag am ' + feld(datum(d.datum), 'kurz')
         + ' in ' + feld(d.ort, 'kurz') + ' mündlich geschlossen. Dieses Dokument bestätigt seinen Inhalt (§ 312f Abs. 1 BGB); einer Unterschrift der Auftraggeberin / des Auftraggebers bedarf es nicht.</p></div>');
+    } else if (em) {
+      h.push('<div class="vv-block"><p><b>Vertragsschluss.</b> Der Verein übersendet diesen Vertrag per E-Mail. Er kommt zustande, sobald die Auftraggeberin / der Auftraggeber ihn in Textform annimmt (eine Antwort per E-Mail genügt). Einer Unterschrift bedarf es nicht.</p></div>');
+    } else if (art === 'scan') {
+      // ENTWURF Claude 30.11.2026 (Regelfall laut Eric: auf Papier unterschreiben, Scan oder Foto per Mail).
+      h.push('<div class="vv-block"><p><b>Vertragsschluss.</b> Der Verein übersendet diesen von ihm unterschriebenen Vertrag per E-Mail. Er kommt zustande, sobald die Auftraggeberin / der Auftraggeber ihn unterschreibt und als Scan oder Foto per E-Mail an den Verein zurückschickt.</p></div>');
     }
 
     h.push('<div class="vv-parteien"><p>zwischen</p>'
@@ -357,20 +574,25 @@
       + para(2, 'Die pflegerische und medizinische Verantwortung für die begleitete Person bleibt vollständig bei der Einrichtung. Im Notfall verständigt die Begleitperson das Personal der Einrichtung und, falls erforderlich, den Rettungsdienst.'));
 
     h.push('<div class="vv-block"><h2>§ 4 Einsatzzeiten, Einrichtung</h2>'
-      + para(1, 'Einsatzzeit: <b>' + esc(mA.stunden) + ' Stunden je Nacht</b>, von ' + feld(d.von, 'kurz') + ' Uhr bis ' + feld(d.bis, 'kurz') + ' Uhr.' + (erstAbw(d) ? ' ' + erstAbw(d) : '')) + '</div>'
-      + para(2, 'Zeitraum: erste Nacht ' + feld(datum(d.ersteNacht), 'kurz') + ', letzte Nacht ' + feld(datum(letzteNacht(d)), 'kurz')
-        + ', insgesamt ' + feld(r.naechte > 0 ? String(r.naechte) : '', 'kurz') + ' Nächte.')
+      + para(1, einsatzzeiten(d, werte, r)) + '</div>'
+      + para(2, 'Zeitraum: erste Nacht ' + feld(datum(r.erste || d.ersteNacht), 'kurz') + ', letzte Nacht ' + feld(datum(r.letzte || letzteNacht(d)), 'kurz')
+        + ', insgesamt ' + feld(r.naechte > 0 ? String(r.naechte) : '', 'kurz') + ' Nächte.'
+        + (fo ? ' Dieser Vertrag schließt an den Vertrag Nr. ' + feld(fo.vertrags_nr) + ' an, der mit der Nacht vom ' + feld(datum(fo.letzte_nacht), 'kurz') + ' endet.' : ''))
       + para(3, 'Änderungen von Terminen und Umfang sowie eine Verlängerung vereinbaren die Parteien in Textform (E-Mail genügt). Für eine Verlängerung gelten die Bedingungen dieses Vertrags.')
       + para(4, 'Voraussetzung jedes Einsatzes ist, dass die Einrichtung der Anwesenheit der Begleitperson zustimmt (Hausrecht). Haus-, Hygiene- und Besuchsregeln der Einrichtung sowie Anordnungen ihres Personals gehen diesem Vertrag vor. Die Einrichtung wurde informiert und hat zugestimmt am '
         + feld(datum(e.zustimmungAm), 'kurz') + ' durch ' + feld(e.zustimmungDurch) + '.')
       + para(5, 'Untersagt, unterbricht oder beendet die Einrichtung einen Einsatz, ist das keine Pflichtverletzung des Vereins.'));
 
     h.push('<div class="vv-block"><h2>§ 5 Vergütung, Abrechnung</h2>'
-      + para(1, 'Die Vergütung beträgt je Nacht (' + esc(mA.stunden) + ' Stunden) pauschal <b>' + eur(mA.pauschale_cents) + '</b>. Eine begonnene Nacht gilt als vollständig erbracht.') + '</div>'
-      + para(2, 'Voraussichtliche Gesamtvergütung: ' + feld(r.naechte > 0 ? String(r.naechte) : '', 'kurz') + ' Nächte × '
-        + (r.pauschale_cents != null ? eur(r.pauschale_cents) : feld('', 'kurz') + ' €') + ' = <b>'
-        + (r.summe_cents != null ? eur(r.summe_cents) : feld('', 'kurz') + ' €') + '</b>.')
-      + para(3, 'Wünscht die Auftraggeberin / der Auftraggeber im Einzelfall eine längere Anwesenheit und kann der Verein sie leisten, werden je angefangene Zusatzstunde ' + eur(werte.zusatzstunde_cents) + ' berechnet.')
+      + para(1, r.gemischt
+        ? 'Die Vergütung beträgt je Nacht pauschal ' + r.posten.map(function (x) { return '<b>' + eur(x.preis_cents) + '</b> bei ' + esc(x.stunden) + ' Stunden'; }).join(' und ') + '. Eine begonnene Nacht gilt als vollständig erbracht.'
+        : 'Die Vergütung beträgt je Nacht (' + esc(r.stunden) + ' Stunden) pauschal <b>' + eur(r.pauschale_cents) + '</b>. Eine begonnene Nacht gilt als vollständig erbracht.') + '</div>'
+      + para(2, r.gemischt
+        ? 'Voraussichtliche Gesamtvergütung: ' + r.posten.map(function (x) { return esc(x.anzahl) + ' Nächte × ' + eur(x.preis_cents); }).join(' + ') + ' = <b>' + eur(r.summe_cents) + '</b>.'
+        : 'Voraussichtliche Gesamtvergütung: ' + feld(r.naechte > 0 ? String(r.naechte) : '', 'kurz') + ' Nächte × '
+          + (r.pauschale_cents != null ? eur(r.pauschale_cents) : feld('', 'kurz') + ' €') + ' = <b>'
+          + (r.summe_cents != null ? eur(r.summe_cents) : feld('', 'kurz') + ' €') + '</b>.')
+      + para(3, 'Wünscht die Auftraggeberin / der Auftraggeber im Einzelfall eine längere Anwesenheit und kann der Verein sie leisten, werden je angefangene Zusatzstunde ' + eur(r.zusatzstunde_cents) + ' berechnet.')
       + para(4, esc(werte.steuerhinweis))
       + para(5, 'Der Verein rechnet nach Abschluss des Einsatzes ab, bei Einsätzen von mehr als 14 Nächten zusätzlich nach der 14. Nacht, jeweils auf Grundlage des Leistungsnachweises. Rechnungen sind innerhalb von 14 Tagen ohne Abzug auf das in der Rechnung genannte Konto des Vereins zu zahlen.')
       + para(6, 'Entgelte nach diesem Vertrag sind keine Spenden. Zuwendungsbestätigungen werden dafür nicht ausgestellt.'));
@@ -400,11 +622,15 @@
       + para(2, 'Die Einsatzdokumentation des Vereins wird unter einer Fallnummer geführt.')
       + para(3, 'Auf Wunsch erhält die Auftraggeberin / der Auftraggeber einen persönlichen Link, über den nach jedem abgeschlossenen Dienst ein kurzer Bericht abrufbar ist: Dienstzeit, Tätigkeiten der Begleitung und die Uhrzeiten, zu denen das Pflegepersonal hinzugezogen wurde. Der Bericht enthält keine Angaben zur Gesundheit. Die Auftraggeberin / der Auftraggeber versichert, zum Empfang dieser Angaben über die begleitete Person berechtigt zu sein, und gibt den Link nicht an Dritte weiter.')
       + para(4, mu ? 'Einzelheiten ergeben sich aus der Datenschutzinformation des Vereins, die dieser Vertragsbestätigung beiliegt.'
+        : em ? 'Einzelheiten ergeben sich aus der Datenschutzinformation des Vereins, die diesem Vertrag beiliegt.'
         : 'Einzelheiten ergeben sich aus der Datenschutzinformation des Vereins, die die Auftraggeberin / der Auftraggeber erhalten hat.'));
 
     h.push('<div class="vv-block"><h2>§ 11 Widerrufsrecht, Beginn der Leistung, Übermittlung</h2>'
       + para(1, 'Der Auftraggeberin / dem Auftraggeber steht als Verbraucher ein Widerrufsrecht nach Maßgabe der Widerrufsbelehrung in Anlage 1 zu. Das Muster-Widerrufsformular ist als Anlage 2 beigefügt.') + '</div>'
-      + (mu
+      + (em
+        ? para(2, 'Soll der Verein vor Ablauf der Widerrufsfrist mit der Leistung beginnen, bestätigt die Auftraggeberin / der Auftraggeber das bitte in Textform, zum Beispiel als Antwort auf die E-Mail mit diesem Vertrag, mit dem Satz: „Ich verlange ausdrücklich, dass der Verein vor Ablauf der Widerrufsfrist mit der Leistung beginnt.“ Bei einem Widerruf ist für die bis dahin erbrachten Nächte die vereinbarte Vergütung anteilig zu zahlen.')
+          + '<div class="vv-optin"><div class="vv-opt"><span class="vv-nr">(3)</span>' + cb(er.emailPdf) + '<p>Die Auftraggeberin / der Auftraggeber ist einverstanden, diesen Vertrag mit allen Anlagen als PDF per E-Mail an die oben genannte Adresse zu erhalten.</p></div></div>'
+        : mu
         ? para(2, 'Soll der Verein vor Ablauf der Widerrufsfrist mit der Leistung beginnen, bestätigt die Auftraggeberin / der Auftraggeber das bitte in Textform, zum Beispiel als Antwort auf die E-Mail mit dieser Vertragsbestätigung, mit dem Satz: „Ich verlange ausdrücklich, dass der Verein vor Ablauf der Widerrufsfrist mit der Leistung beginnt.“ Bei einem Widerruf ist für die bis dahin erbrachten Nächte die vereinbarte Vergütung anteilig zu zahlen.')
           + '<div class="vv-optin"><div class="vv-opt"><span class="vv-nr">(3)</span>' + cb(er.emailPdf) + '<p>Die Auftraggeberin / der Auftraggeber ist einverstanden, diese Vertragsbestätigung mit allen Anlagen als PDF per E-Mail an die oben genannte Adresse zu erhalten.</p></div></div>'
         : '<div class="vv-optin"><div class="vv-opt"><span class="vv-nr">(2)</span>' + cb(er.leistungsbeginn) + '<p>Ich verlange ausdrücklich, dass der Verein vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Mir ist bekannt, dass ich bei einem Widerruf für die bis dahin erbrachten Nächte die vereinbarte Vergütung anteilig zu zahlen habe.</p></div></div>'
@@ -417,11 +643,13 @@
 
     // Ab hier ein Block: Unterschriften nie allein auf einer Seite.
     h.push('<div class="vv-schluss">');
-    h.push('<p><b>Anlagen:</b> 1 Widerrufsbelehrung · 2 Muster-Widerrufsformular · 3 Kostenvoranschlag</p>');
+    h.push('<p><b>Anlagen:</b> 1 Widerrufsbelehrung · 2 Muster-Widerrufsformular · 3 ' + (fo ? 'Angepasster Kostenvoranschlag' : 'Kostenvoranschlag') + '</p>');
 
     // Empfangsbestaetigungen: Briefing Ablauf Schritt 5 verlangt sie einzeln und
     // im PDF sichtbar; Anlage B hat dafuer keinen eigenen Text (Checkpoint 2).
-    if (!mu) {
+    if (em) {
+      h.push('<p>Diesem Vertrag liegt außerdem die Datenschutzinformation des Vereins bei.</p>');
+    } else if (!mu) {
       h.push('<div class="vv-bestaet"><h2>Empfangsbestätigungen der Auftraggeberin / des Auftraggebers</h2>'
         + '<div class="vv-opt">' + cb(er.widerrufErhalten) + '<p>Ich habe die Widerrufsbelehrung (Anlage 1) und das Muster-Widerrufsformular (Anlage 2) erhalten.</p></div>'
         + '<div class="vv-opt">' + cb(er.datenschutzErhalten) + '<p>Ich habe die Datenschutzinformation des Vereins erhalten.</p></div></div>');
@@ -438,13 +666,30 @@
       return '<div class="col"><div class="vv-sig-flaeche vv-sig-muendlich"><p>mündlich geschlossen am ' + feld(datum(d.datum), 'kurz') + '</p></div>'
         + '<div class="cap">' + zeile2 + '</div></div>';
     }
+    function textFeld(text, zeile2) {
+      return '<div class="col"><div class="vv-sig-flaeche vv-sig-muendlich"><p>' + text + '</p></div>'
+        + '<div class="cap">' + zeile2 + '</div></div>';
+    }
+    var vereinCap = '<b>Für den Verein</b> – Eric Borchert, Vorstandsvorsitzender, Leben Pflegen Reisen e. V.';
+    var links, rechts;
+    if (em) {
+      links = textFeld('Annahme per E-Mail', '<b>Auftraggeberin / Auftraggeber</b> – ' + feld(nameVoll(k)));
+      rechts = textFeld('in Textform, ohne Unterschrift gültig', vereinCap);
+    } else if (mu) {
+      links = ohneUnterschrift('<b>Auftraggeberin / Auftraggeber</b> – ' + feld(nameVoll(k)));
+      rechts = unterschrift(u.verein, vereinCap);
+    } else if (art === 'scan') {
+      // Die Kundin unterschreibt auf dem Papier: leeres Feld, Name und Ort/Datum als Linie.
+      links = unterschrift(null, '<b>Auftraggeberin / Auftraggeber</b> – Name in Druckschrift, Ort, Datum: ' + feld(''));
+      rechts = unterschrift(u.verein, vereinCap);
+    } else {
+      links = unterschrift(u.kundin, '<b>Auftraggeberin / Auftraggeber</b> – ' + feld(d.nameDruck));
+      rechts = unterschrift(u.verein, vereinCap);
+    }
     h.push('<div class="vv-sig">'
-      + '<p class="vv-ortdatum">' + feld(d.ort, 'kurz') + ', ' + feld(datum(mu && !leer(d.bestaetigtAm) ? d.bestaetigtAm : d.datum), 'kurz') + '</p>'
-      + '<div class="vv-sig-reihe">'
-      + (mu ? ohneUnterschrift('<b>Auftraggeberin / Auftraggeber</b> – ' + feld(nameVoll(k)))
-        : unterschrift(u.kundin, '<b>Auftraggeberin / Auftraggeber</b> – ' + feld(d.nameDruck)))
-      + unterschrift(u.verein, '<b>Für den Verein</b> – Eric Borchert, Vorstandsvorsitzender, Leben Pflegen Reisen e. V.')
-      + '</div></div>');
+      + '<p class="vv-ortdatum">' + feld(d.ort, 'kurz') + ', ' + feld(datum((mu || em) && !leer(d.bestaetigtAm) ? d.bestaetigtAm : d.datum), 'kurz')
+      + (art === 'scan' ? ' <span class="vv-klein">(Unterschrift des Vereins)</span>' : '') + '</p>'
+      + '<div class="vv-sig-reihe">' + links + rechts + '</div></div>');
     h.push('</div>');
     return h.join('\n');
   }
@@ -554,7 +799,30 @@
 
   /** Betreff und Text der Vertragsmail (Briefing 3., Wortlaut fest). */
   function vertragMail(d, verein) {
-    var k = d.kundin || {}, p = d.person || {};
+    var k = d.kundin || {}, p = d.person || {}, n = d.nummern || {};
+    var a = abschlussArt(d);
+    var gruss = ['', 'Bei Fragen erreichen Sie mich jederzeit unter ' + verein.telefon + '.', '', 'Herzliche Grüße', 'Eric Borchert', 'Vorstandsvorsitzender, Leben Pflegen Reisen e. V.'];
+    var betreff = 'Ihr Vertrag mit Leben Pflegen Reisen e. V. – Nachtbegleitung ' + initialen(p);
+    var anhang = (d.folge ? 'unseren Folgevertrag' : 'unseren Dienstleistungsvertrag') + ' über die Nachtbegleitung mit Widerrufsbelehrung, Muster-Widerrufsformular, '
+      + (d.folge ? 'angepasstem Kostenvoranschlag' : 'Kostenvoranschlag') + ' und Datenschutzinformation';
+    if (a === 'email') {
+      // Annahme in Textform (Notfall). Die drei Saetze: Briefing 27.11.2026, Anlage A.
+      return { betreff: betreff, text: [
+        'Guten Tag ' + anredeName(k) + ',', '',
+        'wie besprochen erhalten Sie im Anhang ' + anhang + '.', '',
+        'Der Vertrag kommt zustande, sobald Sie ihn per E-Mail annehmen. Einer Unterschrift bedarf es nicht. Antworten Sie dazu bitte auf diese E-Mail mit diesen drei Sätzen:', '',
+        '„Ich nehme den Vertrag ' + (n.vertrag || '') + ' an. Ich verlange ausdrücklich, dass der Verein vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Die Widerrufsbelehrung, das Muster-Widerrufsformular und die Datenschutzinformation habe ich erhalten.“'
+      ].concat(gruss).join('\n') };
+    }
+    if (a === 'scan') {
+      // ENTWURF Claude 30.11.2026 — Regelfall: auf Papier unterschreiben, Scan oder Foto zurueck.
+      return { betreff: betreff, text: [
+        'Guten Tag ' + anredeName(k) + ',', '',
+        'vielen Dank für Ihr Vertrauen. Im Anhang finden Sie ' + anhang + '. Den Vertrag habe ich für den Verein bereits unterschrieben.', '',
+        'Bitte drucken Sie den Vertrag aus, kreuzen Sie die Erklärungen am Ende an und unterschreiben Sie ihn. Schicken Sie uns dann einen Scan oder ein Foto der unterschriebenen Seiten als Antwort auf diese E-Mail. Mit Ihrer Unterschrift kommt der Vertrag zustande.', '',
+        'Sollen wir schon vor Ablauf der Widerrufsfrist beginnen, kreuzen Sie bitte auch die Erklärung in § 11 Absatz 2 an.'
+      ].concat(gruss).join('\n') };
+    }
     if (muendlich(d)) {
       return {
         // Gleicher Betreff wie beim Vertrag vor Ort: die Edge Function prueft ihn gegen ein festes Muster.
@@ -595,6 +863,23 @@
   /** KV-Mail — ENTWURF von Claude (24.11.2026), braucht Erics Freigabe. */
   function kvMail(d, verein) {
     var k = d.kundin || {}, p = d.person || {};
+    if (d.folge) {
+      var r = berechne(d, null);
+      return {
+        betreff: 'Ihr Kostenvoranschlag von Leben Pflegen Reisen e. V. – Nachtbegleitung ' + initialen(p),
+        text: [
+          'Guten Tag ' + anredeName(k) + ',',
+          '',
+          'vielen Dank für Ihr Vertrauen. Im Anhang finden Sie unseren angepassten Kostenvoranschlag für die Nachtbegleitung. Er gilt für die Nächte ab dem ' + datum(r.erste) + ' und ersetzt dafür den Kostenvoranschlag ' + (d.folge.kv_nr || '') + '. Er ist unverbindlich und gilt bis ' + datum(d.kvGueltigBis) + '.',
+          '',
+          'Bei Fragen erreichen Sie mich jederzeit unter ' + verein.telefon + '.',
+          '',
+          'Herzliche Grüße',
+          'Eric Borchert',
+          'Vorstandsvorsitzender, Leben Pflegen Reisen e. V.'
+        ].join('\n')
+      };
+    }
     return {
       betreff: 'Ihr Kostenvoranschlag von Leben Pflegen Reisen e. V. – Nachtbegleitung ' + initialen(p),
       text: [
@@ -614,6 +899,9 @@
   var VertragVorort = {
     FASSUNG: FASSUNG, FASSUNG_DATENSCHUTZ: FASSUNG_DATENSCHUTZ, VARIANTEN: VARIANTEN,
     berechne: berechne, gate: gate, pflichtfehlt: pflichtfehlt, muendlich: muendlich,
+    abschlussArt: abschlussArt, kundinAmTablet: kundinAmTablet, vereinUnterschreibt: vereinUnterschreibt,
+    einsatzListe: einsatzListe, nachtListe: nachtListe, konditionen: konditionen, konditionenAbweichend: konditionenAbweichend,
+    preis: preis, zeit: zeit, DIENSTE: DIENSTE, erstAbw: erstAbw, dienstName: dienstName,
     naechteZwischen: naechteZwischen, plusTage: plusTage, uhrPlus: uhrPlus, dauer: dauer,
     eur: eur, datum: datum, initialen: initialen,
     kvHtml: kvHtml, paketHtml: paketHtml, datenschutzHtml: datenschutzHtml, vertragMail: vertragMail, kvMail: kvMail

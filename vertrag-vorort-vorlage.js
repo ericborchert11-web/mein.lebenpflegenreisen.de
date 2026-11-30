@@ -455,8 +455,8 @@
     }
 
     if (tag) {
-      h.push('<h2>Tagbegleitung</h2><p>Auf Wunsch kommen wir auch tagsüber für vier Stunden, wenn Sie uns rechtzeitig Bescheid geben. Die Zeit lässt sich aktiv gestalten, zum Beispiel mit einem Spaziergang oder einem kleinen Ausflug an die frische Luft, soweit '
-        + feld(nameVoll(p)) + ' die Wege selbstständig gehen kann und die Einrichtung zustimmt. Anfahrt und Vorbereitung sind im Preis enthalten. Jeden Tagdienst vereinbaren wir einzeln in Textform (E-Mail genügt); er ist nicht Teil der oben genannten Nächte.</p>');
+      h.push('<div class="vv-block"><h2>Tagbegleitung</h2><p>Auf Wunsch kommen wir auch tagsüber für vier Stunden, wenn Sie uns rechtzeitig Bescheid geben. Die Zeit lässt sich aktiv gestalten, zum Beispiel mit einem Spaziergang oder einem kleinen Ausflug an die frische Luft, soweit '
+        + feld(nameVoll(p)) + ' die Wege selbstständig gehen kann und die Einrichtung zustimmt. Anfahrt und Vorbereitung sind im Preis enthalten. Jeden Tagdienst vereinbaren wir einzeln in Textform (E-Mail genügt); er ist nicht Teil der oben genannten Nächte.</p></div>');
     }
 
     h.push('<div class="vv-block"><h2>Im Preis enthalten</h2><ul>'
@@ -514,7 +514,7 @@
     h.push(banner(gate(werte, 'vertrag', d)));
     h.push('<div class="vv-titel"><div class="vv-akzent"></div><h1>Dienstleistungsvertrag</h1>'
       + '<div class="vv-unter">Nachtbegleitung in einer Pflege- oder Wohneinrichtung – Privatauftrag'
-      + (fo ? ' · Folgevertrag zu Vertrags-Nr. ' + feld(fo.vertrags_nr) : '') + '</div>'
+      + (fo ? ' · Folgevertrag zu Vertrags-Nr. <span style="white-space:nowrap">' + feld(fo.vertrags_nr) + '</span>' : '') + '</div>'
       + '<div class="vv-meta">Vertrags-Nr. ' + feld(n.vertrag) + (leer(n.fall) ? '' : ' · Fall-Nr. ' + esc(n.fall)) + '</div></div>');
     if (mu) {
       h.push('<div class="vv-block"><p><b>Vertragsbestätigung.</b> Die Parteien haben diesen Vertrag am ' + feld(datum(d.datum), 'kurz')

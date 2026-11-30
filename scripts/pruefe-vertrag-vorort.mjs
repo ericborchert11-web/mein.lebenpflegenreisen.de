@@ -226,7 +226,7 @@ const FOLGE = { ...MIX, nummern: { vertrag: 'LPR-V-2026-901', kv: 'LPR-KV-2026-9
   folge: { vertrags_nr: 'LPR-V-2026-900', fall_nr: 'LPR-F-2026-900', kv_nr: 'LPR-KV-2026-900', kv_datum: '2026-11-25', letzte_nacht: '2026-11-27', alt_cents: 30000 },
   dankeschoen: { von: '2026-11-24', bis: '2026-11-27' }, konditionen: { nacht12: 27500, nacht8: 20000, tag4: 12500, zusatzstunde: 2500 } };
 const folgePaket = VV.paketHtml(FOLGE, WERTE_NEU, VEREIN);
-pruefe('Folge: Untertitel', folgePaket.includes('Privatauftrag · Folgevertrag zu Vertrags-Nr. <span class="vv-wert">LPR-V-2026-900</span>'), '');
+pruefe('Folge: Untertitel', folgePaket.includes('Privatauftrag · Folgevertrag zu Vertrags-Nr. <span style="white-space:nowrap"><span class="vv-wert">LPR-V-2026-900</span></span>'), '');
 pruefe('Folge: § 4 Abs. 2 Anschluss', folgePaket.includes('Dieser Vertrag schließt an den Vertrag Nr. <span class="vv-wert">LPR-V-2026-900</span> an, der mit der Nacht vom <span class="vv-wert">27.11.2026</span> endet.'), '');
 pruefe('Folge: Anlagenzeile', folgePaket.includes('3 Angepasster Kostenvoranschlag</p>'), '');
 pruefe('Folge: gleiche Fall-Nr.', folgePaket.includes('Fall-Nr. LPR-F-2026-900'), '');

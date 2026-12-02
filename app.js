@@ -5582,6 +5582,59 @@
     }
   }
 
+  /**
+   * Offene Dienste bei einem Privatkunden (Migration CR): je Tag eine Zeile in
+   * unstaffed_requests mit kunde_id, ohne Klinik-Konto. Erscheint unter
+   * "Offene Dienste" in admin-sitzwachen, Besetzen legt einen Kundentermin an.
+   */
+  async function boardOffeneKundendiensteAnlegen({ kundeId, tage, zeitVon, zeitBis, einsatzort, notiz } = {}) {
+    const s = getSession();
+    if (!s) return { ok: false, error: 'Nicht eingeloggt.' };
+    if (!kundeId || !Array.isArray(tage) || !tage.length) return { ok: false, error: 'Kunde und Tage sind Pflicht.' };
+    if (!zeitVon || !zeitBis) return { ok: false, error: 'Bitte Beginn und Ende angeben.' };
+    const h = dienstStunden(zeitVon, zeitBis);
+    if (!(h > 0) || h > 12) return { ok: false, error: 'Die Dauer muss zwischen 0 und 12 Stunden liegen.' };
+    try {
+      const client = await sb();
+      const { data: k, error: kErr } = await client
+        .from('kunden').select('id, name, aktiv').eq('id', kundeId).single();
+      if (kErr || !k) return { ok: false, error: 'Kunde nicht gefunden.' };
+      if (!k.aktiv) return { ok: false, error: 'Dieser Kunde ist stillgelegt.' };
+      // Einsatzort aus dem Formular, sonst wie beim letzten Termin dieses Kunden
+      // (z. B. die Einrichtung).
+      let station = (einsatzort || '').trim().slice(0, 120) || null;
+      if (!station) {
+        const { data: letzte } = await client.from('bookings').select('station')
+          .eq('kunde_id', kundeId).not('station', 'is', null).order('date', { ascending: false }).limit(1);
+        station = (letzte && letzte[0] && letzte[0].station) || null;
+      }
+      const [vh, vm] = String(zeitVon).split(':').map(Number);
+      const zeilen = tage.map(t => ({
+        reported_by:    s.id,
+        source:         'board',
+        care_level:     'A',
+        clinic_id:      null,
+        clinic_account: null,
+        clinic_name:    'Privat: ' + k.name,
+        kunde_id:       k.id,
+        requested_date: t,
+        shift:          (vh * 60 + (vm || 0) + h * 60 > 24 * 60) ? 'night' : dienstSchicht(zeitVon),
+        station,
+        status:         'offen',
+        reason:         null,
+        notes:          (notiz || '').trim().slice(0, 500) || null,
+        time_from:      zeitVon,
+        time_to:        zeitBis
+      }));
+      const { data, error } = await client.from('unstaffed_requests').insert(zeilen).select();
+      if (error) return { ok: false, error: error.message };
+      return { ok: true, anzahl: (data || []).length, dienste: data || [] };
+    } catch(e) {
+      console.error('[LPR] boardOffeneKundendiensteAnlegen:', e);
+      return { ok: false, error: 'Netzwerkfehler.' };
+    }
+  }
+
   // Bleibt fuer die Option "niemand verfuegbar" im Nachtragen-Dialog.
   async function boardFehlbedarfNachtragen({ klinikId, datum, schicht, station, grund, notiz } = {}) {
     return boardOffeneDiensteAnlegen({ klinikId, von: datum, bis: datum, schicht, station, notiz,
@@ -5643,11 +5696,15 @@
     }
   }
 
-  /** Aus dem offenen Dienst wird eine Buchung. Benachrichtigung wie online gebucht. */
-  async function boardOffenenDienstBesetzen(id, volunteerId) {
+  /**
+   * Aus dem offenen Dienst wird eine Buchung. Benachrichtigung wie online gebucht.
+   * Mit kundeId: offener Dienst bei einem Privatkunden (Migration CR), eigene Funktion.
+   */
+  async function boardOffenenDienstBesetzen(id, volunteerId, kundeId) {
     try {
+      const fn = kundeId ? 'board_offenen_kundendienst_besetzen' : 'board_offenen_dienst_besetzen';
       const { data, error } = await (await sb())
-        .rpc('board_offenen_dienst_besetzen', { p_request: id, p_volunteer: volunteerId });
+        .rpc(fn, { p_request: id, p_volunteer: volunteerId });
       if (error) return { ok: false, error: error.message };
       return { ok: true, bookingId: data };
     } catch(e) {
@@ -9081,7 +9138,7 @@
     // Fördermittel-Cockpit
     playbookKapitel,
     foerderListProgramme, foerderListAufgaben, foerderListNotizen,
-    boardFehlbedarfNachtragen, boardOffeneDiensteAnlegen, boardOffeneDienste,
+    boardFehlbedarfNachtragen, boardOffeneDiensteAnlegen, boardOffeneKundendiensteAnlegen, boardOffeneDienste,
     boardOffenerDienstStatus, boardOffenerDienstLoeschen, boardOffenenDienstBesetzen, boardBuchungTauschen,
     boardBuchungZeit, dienstZeit, dienstStunden, dienstSchicht,
     foerderArbeitsplan, foerderDokumentKategorien, foerderDokumente, foerderAntraege,

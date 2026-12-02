@@ -189,7 +189,7 @@
 </div>
 </main>
 
-<script src="app.js?v20261127a"></script>
+<script src="app.js?v20261202a"></script>
 <script src="layout.js"></script>
 <script>
 LPR_Layout.init({ page: 'kunden' });
@@ -621,9 +621,18 @@ function terminFormular(k) {
         </div>
         <div>
           <label for="t-person">Wer übernimmt</label>
-          <select id="t-person">${optionen}</select>
+          <select id="t-person" onchange="terminOffenUmschalten()">${optionen}
+            <option value="__offen">Noch offen – später besetzen</option>
+          </select>
+        </div>
+        <div id="t-bis-feld" hidden>
+          <label for="t-bis">Bis (für mehrere Tage)</label>
+          <input type="date" id="t-bis">
         </div>
       </div>
+      <p class="feld-hinweis" id="t-offen-hinweis" hidden>Offene Dienste sind immer Sitzwachen mit
+      Einsatzdoku. Je Tag entsteht ein offener Dienst unter Sitzwachen → Offene Dienste; dort wird er
+      besetzt. Bis dahin geht keine Mail raus.</p>
       <div class="termin-felder" id="t-sitz" hidden style="margin-top:12px">
         <div>
           <label for="t-ort">Einsatzort (Einrichtung, Wohnbereich)</label>
@@ -635,11 +644,70 @@ function terminFormular(k) {
         </div>
       </div>
       <div class="formular-fuss">
-        <button type="button" class="btn btn-primary" onclick="terminAnlegen('${k.id}')">Termin zuteilen</button>
+        <button type="button" class="btn btn-primary" id="t-ok" onclick="terminAnlegen('${k.id}')">Termin zuteilen</button>
         <button type="button" class="btn-klein" onclick="terminOeffnen('${k.id}')">Abbrechen</button>
       </div>
       <div class="zeilen-fehler" id="termin-fehler" hidden></div>
     </div>`;
+}
+
+/** "Noch offen" gewaehlt: Zeitraum zeigen, Art fest auf Sitzwache (Migration CR). */
+function terminOffenUmschalten() {
+  const offen = document.getElementById('t-person').value === '__offen';
+  const art = document.getElementById('t-art');
+  if (offen) art.value = 'sitzwache';
+  art.disabled = offen;
+  document.getElementById('t-sitz').hidden = art.value !== 'sitzwache';
+  document.getElementById('t-bis-feld').hidden = !offen;
+  document.getElementById('t-offen-hinweis').hidden = !offen;
+  document.getElementById('t-ok').textContent = offen ? 'Offen anlegen' : 'Termin zuteilen';
+}
+
+/** Alle Tage von..bis (YYYY-MM-DD), hoechstens 31. Leeres bis = nur von. */
+function tageZwischen(von, bis) {
+  if (!von) return [];
+  if (!bis || bis === von) return [von];
+  if (bis < von) return null;
+  const tage = [];
+  const d = new Date(von + 'T12:00:00');
+  while (tage.length <= 31) {
+    const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    tage.push(iso);
+    if (iso === bis) return tage;
+    d.setDate(d.getDate() + 1);
+  }
+  return null;
+}
+
+/** Offene Dienste beim Kunden anlegen (noch ohne Person). */
+async function offeneDiensteAnlegen(kundeId) {
+  const fehler = document.getElementById('termin-fehler');
+  const datum = document.getElementById('t-datum').value;
+  const beginn = document.getElementById('t-beginn').value;
+  const dauer = parseFloat(document.getElementById('t-dauer').value);
+  const tage = tageZwischen(datum, document.getElementById('t-bis').value);
+  const zeigeFehler = (t) => { fehler.textContent = t; fehler.hidden = false; };
+  if (!datum || !beginn) return zeigeFehler('Datum und Beginn sind Pflicht.');
+  if (!tage) return zeigeFehler('„Bis“ muss nach dem Datum liegen, höchstens 31 Tage.');
+  if (!(dauer > 0) || dauer > 12) return zeigeFehler('Die Dauer muss zwischen 0 und 12 Stunden liegen.');
+  const [h, m] = beginn.split(':').map(Number);
+  const ende = Math.round(h * 60 + (m || 0) + dauer * 60) % (24 * 60);
+  const zeitBis = String(Math.floor(ende / 60)).padStart(2, '0') + ':' + String(ende % 60).padStart(2, '0');
+
+  const btn = document.getElementById('t-ok');
+  btn.disabled = true;
+  const res = await LPR.boardOffeneKundendiensteAnlegen({
+    kundeId, tage, zeitVon: beginn, zeitBis,
+    einsatzort: document.getElementById('t-ort').value,
+    notiz:      document.getElementById('t-hinweis').value
+  });
+  btn.disabled = false;
+  if (!res.ok) return zeigeFehler(res.error);
+  const k = kunden.find(x => x.id === kundeId);
+  offenerTermin = null;
+  zeigeMeldung(`${res.anzahl === 1 ? 'Ein offener Dienst' : res.anzahl + ' offene Dienste'} bei `
+    + `${k ? k.name : 'dem Kunden'} angelegt (${beginn}–${zeitBis} Uhr). Besetzen unter Sitzwachen → Offene Dienste.`);
+  await laden();
 }
 
 /** Termin anlegen. Feldnamen genau wie in LPR.createTermin. */
@@ -647,6 +715,8 @@ async function terminAnlegen(kundeId) {
   const fehler = document.getElementById('termin-fehler');
   fehler.hidden = true;
   zeigeMeldung('');
+
+  if (document.getElementById('t-person').value === '__offen') return offeneDiensteAnlegen(kundeId);
 
   const personEl = document.getElementById('t-person');
   const name = personEl.options[personEl.selectedIndex]

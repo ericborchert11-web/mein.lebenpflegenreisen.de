@@ -300,7 +300,7 @@ h1 { margin:0 0 4px; }
 </div>
 </main>
 
-<script src="app.js?v20261125a"></script>
+<script src="app.js?v20261202a"></script>
 <script src="layout.js"></script>
 <script>
 'use strict';
@@ -1141,8 +1141,10 @@ async function odAktionOeffnen(art, dienst) {
   document.getElementById('oa-titel').textContent = art === 'besetzen' ? 'Dienst besetzen' : 'Niemand verfügbar';
   document.getElementById('oa-ok').textContent = art === 'besetzen' ? 'Besetzen' : 'Als unbesetzt markieren';
   document.getElementById('oa-info').innerHTML = titel + '<br>' + (art === 'besetzen'
-    ? 'Daraus wird eine Buchung. Liegt der Dienst noch vor uns, bekommen die Person (mit Kalendereintrag) '
-      + 'und die Klinik die üblichen Mails. Liegt er schon zurück, wird still nachgetragen.'
+    ? (dienst.kunde_id
+        ? 'Daraus wird ein Kundentermin (Sitzwache mit Einsatzdoku). Die Person bekommt die übliche Buchungsmail.'
+        : 'Daraus wird eine Buchung. Liegt der Dienst noch vor uns, bekommen die Person (mit Kalendereintrag) '
+          + 'und die Klinik die üblichen Mails. Liegt er schon zurück, wird still nachgetragen.')
     : 'Zählt als Lücke in der Besetzungsquote, nicht gegen eine Person. '
       + 'Meldet sich doch noch jemand: „Wieder offen“ oder direkt „Besetzen“.');
   document.getElementById('oa-overlay').hidden = false;
@@ -1166,7 +1168,7 @@ async function odAktionBestaetigen() {
   fehler.hidden = true;
   btn.disabled = true;
   const res = art === 'besetzen'
-    ? await LPR.boardOffenenDienstBesetzen(dienst.id, document.getElementById('oa-person').value)
+    ? await LPR.boardOffenenDienstBesetzen(dienst.id, document.getElementById('oa-person').value, dienst.kunde_id)
     : await LPR.boardOffenerDienstStatus(dienst.id, 'unbesetzt', document.getElementById('oa-grund').value);
   btn.disabled = false;
   if (!res.ok) { fehler.textContent = res.error || 'Fehlgeschlagen.'; fehler.hidden = false; return; }

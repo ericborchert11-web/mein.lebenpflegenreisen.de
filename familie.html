@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bericht für die Familie · Leben Pflegen Reisen e.V.</title>
+<title>Für die Familie · Leben Pflegen Reisen e.V.</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#2D4A3A">
 <meta name="robots" content="noindex, nofollow">
@@ -35,6 +35,21 @@ body { background:#F5F5F0; }
 .fa-ruhig { background:#E7F3E9; color:#245c2c; border-radius:10px; padding:10px 14px; font-size:1.05rem; font-weight:600; margin-top:10px; }
 .fa-hinweis { background:#F1EFE7; border-radius:12px; padding:14px 16px; margin:20px 0 6px; font-size:1rem; line-height:1.5; color:#2A2F2C; }
 .fa-hinweis a { color:#1A3A2A; font-weight:700; }
+.fa-plan { list-style:none; margin:8px 0 0; padding:0; }
+.fa-plan li { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; padding:12px 0; border-bottom:1px solid #E4E2DC; font-size:1.1rem; line-height:1.4; }
+.fa-plan li:last-child { border-bottom:0; }
+.fa-plan .tag { font-weight:700; color:#1A3A2A; min-width:11.5em; }
+.fa-plan .zeit { color:#2D5940; font-weight:600; }
+.fa-plan .wer { margin-left:auto; font-weight:700; color:#1A3A2A; }
+.fa-plan .offen { margin-left:auto; color:#8a5a00; font-weight:600; }
+.fa-plan li.vorbei { opacity:.55; }
+.fa-plan li.heute { background:#F3F8E6; margin:0 -10px; padding:12px 10px; border-radius:10px; }
+.fa-h2 { font-family:'Bricolage Grotesque', Georgia, serif; font-size:1.3rem; color:#1A3A2A; margin:28px 0 4px; }
+.fa-form label { display:block; font-weight:700; font-size:1rem; color:#1A3A2A; margin:14px 0 6px; }
+.fa-form input[type=password] { width:100%; box-sizing:border-box; font:inherit; font-size:1.15rem; padding:12px 14px; border:1.5px solid #CFCBC0; border-radius:10px; }
+.fa-form button { margin-top:18px; width:100%; font:inherit; font-size:1.1rem; font-weight:700; padding:14px; border:0; border-radius:10px; background:#1A3A2A; color:#fff; cursor:pointer; }
+.fa-form button:disabled { opacity:.6; }
+.fa-meldung { margin-top:12px; color:#8d2626; font-weight:600; font-size:1rem; }
 .fa-fehler { background:#FBE9E9; color:#8d2626; border-radius:12px; padding:14px 16px; font-size:1.05rem; font-weight:600; }
 </style>
 </head>
@@ -42,14 +57,14 @@ body { background:#F5F5F0; }
 
 <div class="fa-kopf">
   <div class="marke">Leben Pflegen Reisen e.V.</div>
-  <div class="unter">Bericht für die Familie</div>
+  <div class="unter">Dienstplan und Bericht für die Familie</div>
 </div>
 
 <main class="fa-karte" id="main">
   <div id="fa-inhalt"><p class="fa-text">Einen Moment…</p></div>
 </main>
 
-<script src="app.js?v20261127a"></script>
+<script src="app.js?v20261202b"></script>
 <script src="layout.js"></script>
 <script>
 'use strict';
@@ -134,33 +149,147 @@ function fehler(titel, text) {
     '<p class="fa-text" style="margin-top:16px;">Rufen Sie uns an, dann schicken wir Ihnen einen neuen Link: ' + KONTAKT + '</p>';
 }
 
+// ── Zugang (Migration CS) ───────────────────────────────────────────────────
+// Der Link ist der Schluessel, das Passwort legt die Familie beim ersten
+// Oeffnen selbst fest. Das Passwort bleibt nur im Speicher dieser Seite;
+// neu laden heisst neu anmelden (der Passwortmanager des Browsers hilft).
+let SCHLUESSEL = null;
+let PASSWORT = null;
+
+function inhalt(html) { document.getElementById('fa-inhalt').innerHTML = html; }
+
+function benutzerFeld(name) {
+  // Fuer Passwortmanager: ein (unsichtbarer) Benutzername, damit das Passwort
+  // dieser Seite zugeordnet gespeichert wird.
+  return '<input type="text" name="username" autocomplete="username" value="' + esc('Familie ' + (name || '')) + '" style="display:none" readonly>';
+}
+
+function zeigePasswortFestlegen(name) {
+  inhalt(
+    '<p class="fa-mini">Zugang für die Familie</p>' +
+    '<h1 class="fa-titel">' + esc(name || '') + '</h1>' +
+    '<p class="fa-text">Willkommen! Bitte legen Sie einmalig ein eigenes Passwort fest. Danach sehen Sie hier, wer wann kommt, und nach jedem Dienst einen kurzen Bericht.</p>' +
+    '<form class="fa-form" id="fa-form" onsubmit="passwortFestlegen(event)">' + benutzerFeld(name) +
+      '<label for="pw1">Neues Passwort (mindestens 8 Zeichen)</label>' +
+      '<input type="password" id="pw1" autocomplete="new-password" minlength="8" maxlength="72" required>' +
+      '<label for="pw2">Passwort wiederholen</label>' +
+      '<input type="password" id="pw2" autocomplete="new-password" minlength="8" maxlength="72" required>' +
+      '<button type="submit" id="fa-ok">Passwort festlegen</button>' +
+      '<div class="fa-meldung" id="fa-meldung" hidden></div>' +
+    '</form>' +
+    '<div class="fa-hinweis">Das Passwort kennen nur Sie. Haben Sie es vergessen, rufen Sie uns an – Sie bekommen dann einen neuen Link: ' + KONTAKT + '</div>');
+  document.getElementById('pw1').focus();
+}
+
+function zeigeAnmelden(name, meldung) {
+  inhalt(
+    '<p class="fa-mini">Zugang für die Familie</p>' +
+    '<h1 class="fa-titel">' + esc(name || '') + '</h1>' +
+    '<form class="fa-form" id="fa-form" onsubmit="anmelden(event)">' + benutzerFeld(name) +
+      '<label for="pw">Ihr Passwort</label>' +
+      '<input type="password" id="pw" autocomplete="current-password" maxlength="72" required>' +
+      '<button type="submit" id="fa-ok">Anzeigen</button>' +
+      '<div class="fa-meldung" id="fa-meldung"' + (meldung ? '' : ' hidden') + '>' + esc(meldung || '') + '</div>' +
+    '</form>' +
+    '<div class="fa-hinweis">Passwort vergessen? Rufen Sie uns an, dann bekommen Sie einen neuen Link: ' + KONTAKT + '</div>');
+  document.getElementById('pw').focus();
+}
+
+function formMeldung(text) {
+  const m = document.getElementById('fa-meldung');
+  m.textContent = text; m.hidden = false;
+}
+
+async function passwortFestlegen(ev) {
+  ev.preventDefault();
+  const a = document.getElementById('pw1').value, b = document.getElementById('pw2').value;
+  if (a.length < 8) return formMeldung('Bitte mindestens 8 Zeichen verwenden.');
+  if (a !== b) return formMeldung('Die beiden Passwörter sind nicht gleich.');
+  const btn = document.getElementById('fa-ok'); btn.disabled = true;
+  const r = await LPR.familiePasswortSetzen(SCHLUESSEL, a);
+  btn.disabled = false;
+  if (!r.ok) {
+    if (r.grund === 'schon_gesetzt') return laden(null);
+    if (r.grund === 'passwort_kurz') return formMeldung('Bitte zwischen 8 und 72 Zeichen verwenden.');
+    if (r.grund === 'netz' || r.grund === 'fehler') return formMeldung('Gerade nicht erreichbar. Bitte gleich noch einmal versuchen.');
+    return zeigeGrund(r.grund);
+  }
+  await laden(a);
+}
+
+async function anmelden(ev) {
+  ev.preventDefault();
+  const btn = document.getElementById('fa-ok'); btn.disabled = true;
+  await laden(document.getElementById('pw').value);
+}
+
+function zeigeGrund(grund) {
+  if (grund === 'abgelaufen') fehler('Link abgelaufen', 'Dieser Link ist abgelaufen.');
+  else if (grund === 'gesperrt') fehler('Zugang gesperrt', 'Das Passwort wurde zu oft falsch eingegeben. Der Zugang ist zu Ihrem Schutz gesperrt.');
+  else if (grund === 'netz' || grund === 'fehler') fehler('Gerade nicht erreichbar', 'Die Seite lässt sich gerade nicht laden. Bitte versuchen Sie es in ein paar Minuten noch einmal.');
+  else fehler('Link nicht gültig', 'Diesen Link kennen wir nicht, oder er wurde gesperrt.');
+}
+
+// ── Dienstplan ──────────────────────────────────────────────────────────────
+function heuteIso() { return new Date().toLocaleDateString('sv-SE', { timeZone: TZ }); }
+
+function planZeile(d) {
+  const tag = new Date(d.datum + 'T12:00:00');
+  const tagTxt = tag.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' });
+  const heute = heuteIso();
+  const klasse = d.datum < heute ? 'vorbei' : (d.datum === heute ? 'heute' : '');
+  const zeit = d.beginn ? d.beginn + (d.ende ? ' – ' + d.ende : '') + ' Uhr' : '';
+  return '<li class="' + klasse + '">' +
+    '<span class="tag">' + (d.datum === heute ? 'Heute, ' : '') + esc(tagTxt) + '</span>' +
+    '<span class="zeit">' + esc(zeit) + '</span>' +
+    (d.offen ? '<span class="offen">wird noch besetzt</span>'
+             : '<span class="wer">' + esc(d.begleitung || 'Begleitung steht fest') + '</span>') +
+    '</li>';
+}
+
+function dienstplanHtml(plan) {
+  if (!plan.length) return '<div class="fa-hinweis">Für die nächsten Wochen ist noch kein Dienst eingetragen.</div>';
+  return '<ul class="fa-plan">' + plan.map(planZeile).join('') + '</ul>' +
+    (plan.some(d => d.offen) ? '<p class="fa-mini">„Wird noch besetzt“: Wir suchen noch eine Begleitung und melden uns, sobald sie feststeht.</p>' : '');
+}
+
+async function laden(passwort) {
+  const r = await LPR.familieZugang(SCHLUESSEL, passwort);
+  if (!r.ok) {
+    if (r.grund === 'passwort_festlegen') return zeigePasswortFestlegen(r.name);
+    if (r.grund === 'passwort') return zeigeAnmelden(r.name);
+    if (r.grund === 'falsch') return zeigeAnmelden(r.name, 'Das Passwort stimmt nicht.' + (r.rest != null && r.rest <= 5 ? ' Noch ' + r.rest + ' Versuche.' : ''));
+    return zeigeGrund(r.grund);
+  }
+  PASSWORT = passwort;
+  const d = r.bericht;
+  const liste = Array.isArray(d.einsaetze) ? d.einsaetze : [];
+  const plan = Array.isArray(d.dienstplan) ? d.dienstplan : [];
+  const bis = d.gueltig_bis ? new Date(d.gueltig_bis).toLocaleDateString('de-DE', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' }) : '';
+
+  inhalt(
+    '<p class="fa-mini">Für die Familie von</p>' +
+    '<h1 class="fa-titel">' + esc(d.name) + '</h1>' +
+    '<h2 class="fa-h2">Wer kommt wann</h2>' +
+    '<p class="fa-text" style="margin-top:0">Dienstplan der nächsten Wochen. Änderungen sehen Sie hier sofort.</p>' +
+    dienstplanHtml(plan) +
+    '<h2 class="fa-h2">Bericht nach jedem Dienst</h2>' +
+    (liste.length
+      ? liste.map(nachtKarte).join('')
+      : '<div class="fa-hinweis">Noch kein abgeschlossener Dienst. Der Bericht erscheint, sobald ein Dienst beendet ist.</div>') +
+    '<div class="fa-hinweis">Medizinische Angaben stehen hier bewusst nicht. Wenn das Pflegepersonal gerufen wurde, erfahren Sie die Einzelheiten von der Einrichtung. ' +
+      'Fragen an uns: ' + KONTAKT + '</div>' +
+    (bis ? '<p class="fa-mini">Dieser Zugang gilt bis ' + esc(bis) + '. Bitte geben Sie Link und Passwort nicht weiter.</p>' : ''));
+}
+
 async function start() {
   const m = /[#&]k=([0-9a-f]{48})/.exec(location.hash || '');
   if (!m) {
     fehler('Link unvollständig', 'Dieser Link ist nicht vollständig. Bitte öffnen Sie ihn genau so, wie Sie ihn von uns bekommen haben.');
     return;
   }
-  const r = await LPR.familieBericht(m[1]);
-  if (!r.ok) {
-    if (r.grund === 'abgelaufen') fehler('Link abgelaufen', 'Dieser Link ist abgelaufen.');
-    else if (r.grund === 'netz' || r.grund === 'fehler') fehler('Gerade nicht erreichbar', 'Der Bericht lässt sich gerade nicht laden. Bitte versuchen Sie es in ein paar Minuten noch einmal.');
-    else fehler('Link nicht gültig', 'Diesen Link kennen wir nicht, oder er wurde gesperrt.');
-    return;
-  }
-  const d = r.bericht;
-  const liste = Array.isArray(d.einsaetze) ? d.einsaetze : [];
-  const bis = d.gueltig_bis ? new Date(d.gueltig_bis).toLocaleDateString('de-DE', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' }) : '';
-
-  document.getElementById('fa-inhalt').innerHTML =
-    '<p class="fa-mini">Bericht für</p>' +
-    '<h1 class="fa-titel">' + esc(d.name) + '</h1>' +
-    '<p class="fa-text">Hier sehen Sie nach jedem Dienst, wie die Nacht war. Der Bericht erscheint, sobald der Dienst beendet ist.</p>' +
-    (liste.length
-      ? liste.map(nachtKarte).join('')
-      : '<div class="fa-hinweis">Noch kein abgeschlossener Dienst. Schauen Sie nach dem ersten Dienst wieder hier vorbei.</div>') +
-    '<div class="fa-hinweis">Medizinische Angaben stehen hier bewusst nicht. Wenn das Pflegepersonal gerufen wurde, erfahren Sie die Einzelheiten von der Einrichtung. ' +
-      'Fragen an uns: ' + KONTAKT + '</div>' +
-    (bis ? '<p class="fa-mini">Dieser Link gilt bis ' + esc(bis) + '. Bitte geben Sie ihn nicht weiter.</p>' : '');
+  SCHLUESSEL = m[1];
+  await laden(null);
 }
 
 start();

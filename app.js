@@ -662,7 +662,7 @@
     try {
       let q = (await sb())
         .from('kunden')
-        .select('id, name, strasse, plz, ort, bezirk, telefon, email, hinweise, aktiv, familie_link_gueltig_bis, familie_link_erstellt_am, familie_ansprechperson')
+        .select('id, name, strasse, plz, ort, bezirk, telefon, email, hinweise, aktiv, familie_link_gueltig_bis, familie_link_erstellt_am, familie_ansprechperson, familie_passwort_gesetzt_am, familie_fehlversuche')
         .order('aktiv', { ascending: false })
         .order('name');
       if (nurAktive) q = q.eq('aktiv', true);
@@ -711,12 +711,32 @@
     }
   }
 
-  /** Familie (ohne Login): Bericht zum Schluessel. */
-  async function familieBericht(schluessel) {
+  /**
+   * Familie (ohne Portal-Login, Migration CS): Link-Schluessel + eigenes Passwort.
+   * Liefert Bericht und Dienstplan; ohne/mit falschem Passwort nur den Grund
+   * (passwort_festlegen, passwort, falsch, gesperrt, abgelaufen, ungueltig).
+   */
+  async function familieZugang(schluessel, passwort) {
     try {
-      const { data, error } = await (await sb()).rpc('familie_bericht', { p_schluessel: schluessel });
+      const { data, error } = await (await sb()).rpc('familie_zugang', {
+        p_schluessel: schluessel, p_passwort: passwort || null
+      });
       if (error) return { ok: false, grund: 'fehler' };
-      return data && data.ok ? { ok: true, bericht: data } : { ok: false, grund: (data && data.grund) || 'ungueltig' };
+      return data && data.ok ? { ok: true, bericht: data }
+        : { ok: false, grund: (data && data.grund) || 'ungueltig', name: data && data.name, rest: data && data.rest };
+    } catch (e) {
+      return { ok: false, grund: 'netz' };
+    }
+  }
+
+  /** Familie: Passwort beim ersten Oeffnen selbst festlegen (Migration CS). */
+  async function familiePasswortSetzen(schluessel, passwort) {
+    try {
+      const { data, error } = await (await sb()).rpc('familie_passwort_setzen', {
+        p_schluessel: schluessel, p_passwort: passwort
+      });
+      if (error) return { ok: false, grund: 'fehler' };
+      return data && data.ok ? { ok: true } : { ok: false, grund: (data && data.grund) || 'ungueltig' };
     } catch (e) {
       return { ok: false, grund: 'netz' };
     }
@@ -9054,7 +9074,7 @@
     requestPasswordReset, setNewPassword, requestMagicLink, hatPasswort, setzePasswort,
     listUsersByStatus, approveUser, rejectUser, zurueckInsOnboarding, deleteRegistration,
     listKunden, saveKunde, setKundeAktiv, createTermin, finishTermin,
-    kundeFamilienlinkNeu, kundeFamilienlinkSperren, familieBericht,
+    kundeFamilienlinkNeu, kundeFamilienlinkSperren, familieZugang, familiePasswortSetzen,
     listTermine, cancelTermin,
     getMyCompliance, getComplianceForUser, setComplianceStatus, isComplianceComplete,
     // Block C

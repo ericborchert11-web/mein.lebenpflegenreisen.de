@@ -189,7 +189,7 @@
 </div>
 </main>
 
-<script src="app.js?v20261202a"></script>
+<script src="app.js?v20261202b"></script>
 <script src="layout.js"></script>
 <script>
 LPR_Layout.init({ page: 'kunden' });
@@ -441,17 +441,22 @@ function familieBlock(k) {
   const datum = d => new Date(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
   let status;
   if (familieAktiv(k)) {
-    status = 'Familienlink aktiv für <strong>' + LPR.escape(k.familie_ansprechperson || '') + '</strong>, gültig bis ' + datum(k.familie_link_gueltig_bis) + '.';
+    status = 'Familienlink aktiv für <strong>' + LPR.escape(k.familie_ansprechperson || '') + '</strong>, gültig bis ' + datum(k.familie_link_gueltig_bis) + '. ' +
+      ((k.familie_fehlversuche || 0) >= 10
+        ? '<strong style="color:var(--warn)">Gesperrt nach 10 falschen Passwörtern</strong> – mit „Neuen Link erzeugen“ wieder freigeben.'
+        : k.familie_passwort_gesetzt_am
+          ? 'Passwort selbst festgelegt am ' + datum(k.familie_passwort_gesetzt_am) + '.'
+          : 'Passwort noch nicht festgelegt – das passiert beim ersten Öffnen.');
   } else if (k.familie_link_gueltig_bis) {
     status = 'Familienlink abgelaufen am ' + datum(k.familie_link_gueltig_bis) + '.';
   } else {
-    status = 'Noch kein Familienlink. Damit sieht die Person, die gebucht hat, nach jedem Dienst einen kurzen Bericht – ohne medizinische Angaben.';
+    status = 'Noch kein Familienlink. Damit sieht die Person, die gebucht hat, den Dienstplan (wann, wer – nur Vornamen) und nach jedem Dienst einen kurzen Bericht, ohne medizinische Angaben. Beim ersten Öffnen legt sie selbst ein Passwort fest.';
   }
 
   let knoepfe = `<button type="button" class="btn-klein" onclick="familieOeffnen('${k.id}')">${familieAktiv(k) ? 'Neuen Link erzeugen' : 'Familienlink erstellen'}</button>`;
   if (familieAktiv(k)) {
     knoepfe += familieSperrFrage === k.id
-      ? ` <span class="stillfrage">Link sperren? Die Familie sieht den Bericht dann nicht mehr.</span>` +
+      ? ` <span class="stillfrage">Link sperren? Die Familie sieht Dienstplan und Bericht dann nicht mehr.</span>` +
         `<button type="button" class="btn-klein btn-still-ja" onclick="familieSperren('${k.id}')">Ja, sperren</button>` +
         `<button type="button" class="btn-klein" onclick="familieSperrFrage=null;zeichneListe()">Abbrechen</button>`
       : ` <button type="button" class="btn-klein btn-still" onclick="familieSperrFrage='${k.id}';zeichneListe()">Sperren</button>`;
@@ -459,9 +464,10 @@ function familieBlock(k) {
 
   let box = '';
   if (familieNeu && familieNeu.id === k.id) {
-    const betreff = encodeURIComponent('Bericht zu den Nächten – Leben Pflegen Reisen e.V.');
-    const text = encodeURIComponent('Guten Tag,\n\nunter diesem Link sehen Sie nach jedem Dienst, wie die Nacht war:\n' + familieNeu.link +
-      '\n\nBitte geben Sie den Link nicht weiter.\n\nHerzliche Grüße\nLeben Pflegen Reisen e.V.');
+    const betreff = encodeURIComponent('Ihr Zugang: Dienstplan und Bericht – Leben Pflegen Reisen e.V.');
+    const text = encodeURIComponent('Guten Tag,\n\nunter diesem Link sehen Sie, wer wann zu Ihrer Angehörigen kommt, und nach jedem Dienst einen kurzen Bericht:\n' + familieNeu.link +
+      '\n\nBeim ersten Öffnen legen Sie selbst ein Passwort fest. Danach öffnen Sie den Zugang immer mit diesem Link und Ihrem Passwort.' +
+      '\n\nBitte geben Sie Link und Passwort nicht weiter.\n\nHerzliche Grüße\nLeben Pflegen Reisen e.V.');
     box = `<div class="familie-box">
       <label for="fl-${k.id}">Familienlink</label>
       <input id="fl-${k.id}" class="familie-link" type="text" readonly value="${LPR.escape(familieNeu.link)}" onclick="this.select()">
@@ -480,7 +486,7 @@ function familieBlock(k) {
         <div><label for="fg-${k.id}">Gültig</label>
           <select id="fg-${k.id}"><option value="30">30 Tage</option><option value="90" selected>90 Tage</option><option value="180">180 Tage</option></select></div>
       </div>
-      ${familieAktiv(k) ? '<div class="familie-einmal">Der bisherige Link wird dadurch ungültig.</div>' : ''}
+      ${familieAktiv(k) ? '<div class="familie-einmal">Der bisherige Link und das Passwort werden dadurch ungültig. Die Familie legt beim nächsten Öffnen ein neues Passwort fest.</div>' : ''}
       <div class="aktionen">
         <button type="button" class="btn-klein" style="font-weight:700" onclick="familieErzeugen('${k.id}')">Link erzeugen</button>
         <button type="button" class="btn-klein" onclick="familieOffen=null;zeichneListe()">Abbrechen</button>

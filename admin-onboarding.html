@@ -155,7 +155,7 @@
 </main>
 
 <script src="onboarding-schritte.js?v20261124a"></script>
-<script src="app.js?v20261110a"></script>
+<script src="app.js?v20261202c"></script>
 <script src="layout.js?v20261007d"></script>
 <script>
 if (!LPR.requireRole('admin', 'login.html?next=admin-onboarding.html')) throw new Error('kein Zugriff');
@@ -242,7 +242,9 @@ function leiste(schritt) {
 }
 
 // Diese Termine darf der Vorstand vorausplanen; erledigt erst, wenn der Tag da ist.
-const PLANBAR = ['kennenlernen_am', 'einfuehrung_am', 'ifsg_belehrung_am', 'einarbeitung_am'];
+// Der Einarbeitungstag nicht (seit 02.12.2026): Er wird eingetragen, wenn er
+// stattgefunden hat, meist ueber den Haken "war da" am Einarbeitungs-Termin.
+const PLANBAR = ['kennenlernen_am', 'einfuehrung_am', 'ifsg_belehrung_am'];
 
 /**
  * Zeile mit Datumsfeld: gewesen = Haken mit Datum; geplant (nach heute) =
@@ -333,11 +335,25 @@ function masernZeile(p) {
     </div></div>`;
 }
 
+const FREI_HINWEIS = '<div class="abschluss"><span class="abschluss-hinweis">Freigeschaltet nach der Einführung: kann alles im Portal nutzen. Buchen geht, sobald die Nachweise vollständig sind.</span></div>';
+
+function abschlussHtml(p, schritt, frage) {
+  return `<div class="abschluss">
+      <button type="button" class="btn btn-frei${frage ? ' frage' : ''}" data-aktion="abschliessen" data-user="${esc(p.user_id)}"${schritt === 6 ? '' : ' disabled'}>${frage ? 'Wirklich freischalten?' : 'Onboarding abschließen'}</button>
+      ${frage ? '<button type="button" class="btn btn-rand" data-aktion="abschliessen-abbrechen">Abbrechen</button>' : ''}
+      ${schritt === 6 ? '' : '<span class="abschluss-hinweis">Geht erst, wenn alles da ist (Schritt 6).</span>'}
+    </div>`;
+}
+
 function karte(p) {
   const schritt = Number(p.schritt) || 2;
   const tage = tageSeit(p.seit);
   const rot = p.verein_dran && tage >= 14; // rot ab 14 Tagen
-  const marke = p.verein_dran
+  // Seit 02.12.2026 schaltet das Portal nach der Einfuehrung selbst frei. Bis der
+  // Einarbeitungstag eingetragen ist, bleibt die Person hier sichtbar.
+  const marke = p.freigeschaltet
+    ? '<span class="marke marke-person">Freigeschaltet · Einarbeitung offen</span>'
+    : p.verein_dran
     ? `<span class="marke ${rot ? 'marke-rot' : 'marke-verein'}">Verein am Zug seit ${tage} ${tage === 1 ? 'Tag' : 'Tagen'}</span>`
     : '<span class="marke marke-person">Person am Zug</span>';
   const frage = freischaltenFrage === p.user_id;
@@ -359,13 +375,9 @@ function karte(p) {
       ${datumZeile(p, 'ifsg_belehrung_am', 'IfSG-Belehrung vor Ort am')}
       ${unterlageZeile(p, p.ifsg43_ok, 'ifsg43', 'Lebensmittelpass (§ 43 IfSG)')}
       ${masernZeile(p)}
-      ${datumZeile(p, 'einarbeitung_am', 'Einarbeitung am')}
+      ${datumZeile(p, 'einarbeitung_am', 'Einarbeitung am', 'Erst eintragen, wenn sie stattgefunden hat. Am einfachsten über den Termin: Haken „war da“.')}
     </div>
-    <div class="abschluss">
-      <button type="button" class="btn btn-frei${frage ? ' frage' : ''}" data-aktion="abschliessen" data-user="${esc(p.user_id)}"${schritt === 6 ? '' : ' disabled'}>${frage ? 'Wirklich freischalten?' : 'Onboarding abschließen'}</button>
-      ${frage ? '<button type="button" class="btn btn-rand" data-aktion="abschliessen-abbrechen">Abbrechen</button>' : ''}
-      ${schritt === 6 ? '' : '<span class="abschluss-hinweis">Geht erst, wenn alles da ist (Schritt 6).</span>'}
-    </div>
+    ${p.freigeschaltet ? FREI_HINWEIS : abschlussHtml(p, schritt, frage)}
     <div class="karten-fehler" id="fe-${esc(p.user_id)}" role="alert" hidden></div>
   </article>`;
 }

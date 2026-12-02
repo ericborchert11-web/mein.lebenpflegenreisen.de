@@ -173,7 +173,7 @@
   </div>
 </main>
 
-<script src="app.js?v20261108b"></script>
+<script src="app.js?v20261202c"></script>
 <script src="layout.js"></script>
 <script>
 'use strict';
@@ -286,6 +286,19 @@ async function ladeEingeladene() {
       esc(ohneMail.map(e => e.name).join(', ')) + '</div>'
     : '';
 
+  // Nach dem Termin: "war da" abhaken (Migration CS). Bei Einarbeitungs-Terminen
+  // traegt das den Einarbeitungstag ein und loest die halbe Pauschale aus.
+  const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
+  const vorbei = !!aktuell.datum && aktuell.datum <= heute;
+  const einarbeitung = /einarbeitung/i.test(aktuell.titel || '');
+  const warDaZelle = e => {
+    if (!vorbei) return '<td class="tm-mini">nach dem Termin</td>';
+    return e.teilgenommen_am
+      ? '<td><span style="color:#1A3A2A;font-weight:700;">✓ war da</span> ' +
+          '<button type="button" class="btn" data-dabei="' + esc(e.id) + '" data-wert="0" style="padding:2px 8px;">rückgängig</button></td>'
+      : '<td><button type="button" class="btn btn-primary" data-dabei="' + esc(e.id) + '" data-wert="1" style="padding:4px 10px;">war da</button></td>';
+  };
+
   const zeilen = eingeladene.map(e =>
     '<tr>' +
       '<td>' + esc(e.name) + (e.email ? '' : ' <span class="tm-mini">(keine Mailadresse)</span>') + '</td>' +
@@ -296,12 +309,28 @@ async function ladeEingeladene() {
         '<button type="button" class="btn" data-setz="' + esc(e.id) + '" data-wert="zusage" style="padding:4px 10px;">kommt</button> ' +
         '<button type="button" class="btn" data-setz="' + esc(e.id) + '" data-wert="absage" style="padding:4px 10px;">kommt nicht</button>' +
       '</td>' +
+      warDaZelle(e) +
     '</tr>').join('');
 
   zeigeMitglieder();
 
   $('tm-d-tab').querySelector('tbody').innerHTML =
-    '<tr><th>Name</th><th>Mail</th><th>Antwort</th><th>Einladung</th><th>Von Hand setzen</th></tr>' + zeilen;
+    '<tr><th>Name</th><th>Mail</th><th>Antwort</th><th>Einladung</th><th>Von Hand setzen</th>' +
+    '<th>' + (einarbeitung ? 'War da (setzt den Einarbeitungstag)' : 'War da') + '</th></tr>' + zeilen;
+
+  [].forEach.call($('tm-d-tab').querySelectorAll('[data-dabei]'), b => {
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      const r2 = await LPR.setTerminTeilnahme(b.dataset.dabei, b.dataset.wert === '1');
+      if (!r2.ok) { b.disabled = false; LPR.showToast(r2.error, 'warn'); return; }
+      if (r2.einarbeitung) {
+        LPR.showToast(b.dataset.wert === '1'
+          ? 'Einarbeitungstag eingetragen. Die halbe Pauschale wird angelegt.'
+          : 'Einarbeitungstag wieder entfernt.', 'ok');
+      }
+      await ladeEingeladene();
+    });
+  });
 
   [].forEach.call($('tm-d-tab').querySelectorAll('[data-setz]'), b => {
     b.addEventListener('click', async () => {

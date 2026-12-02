@@ -8371,7 +8371,7 @@
     try {
       const { data, error } = await (await sb())
         .from('termin_eingeladene')
-        .select('id, name, email, antwort, antwort_am, antwort_quelle, eingeladen_am, profile_id, probe')
+        .select('id, name, email, antwort, antwort_am, antwort_quelle, eingeladen_am, profile_id, probe, teilgenommen_am')
         .eq('termin_id', terminId)
         .order('name', { ascending: true });
       if (error) return { ok: false, error: error.message, eingeladene: [] };
@@ -8474,6 +8474,25 @@
   const setTerminAntwortAdmin = (eingeladenerId, antwort) =>
     rpcTermin('termin_antwort_setzen',
               { p_eingeladener: eingeladenerId, p_antwort: antwort });
+
+  /**
+   * Vorstand hakt ab, dass jemand beim Termin war (Migration CS, 02.12.2026).
+   * Bei Terminen mit "Einarbeitung" im Titel setzt die Datenbank damit den
+   * Einarbeitungstag der Person, und die halbe Pauschale entsteht wie bisher.
+   * Die Funktion liefert ihre Fehlertexte schon fertig formuliert in `fehler`.
+   */
+  async function setTerminTeilnahme(eingeladenerId, warDa) {
+    try {
+      const { data, error } = await (await sb()).rpc('termin_teilnahme_setzen',
+        { p_eingeladener: eingeladenerId, p_war_da: !!warDa });
+      if (error) return { ok: false, error: error.message };
+      if (!data || data.ok !== true) return { ok: false, error: (data && data.fehler) || 'Das hat nicht geklappt.' };
+      return { ok: true, einarbeitung: !!data.einarbeitung, einarbeitungAm: data.einarbeitung_am || null };
+    } catch (e) {
+      console.error('[LPR] setTerminTeilnahme:', e);
+      return { ok: false, error: 'Netzwerkfehler.' };
+    }
+  }
 
   // ── Die beiden Wege, auf denen geantwortet wird ─────────────────────────
 
@@ -9050,7 +9069,7 @@
     getKpiAmpeln, getKpiPersonen, getBoardMeldungen, setDienstsperre, getAppSettings, setAppSetting,
     listVereinsTermine, saveTermin, listTerminEingeladene, terminEingeladeneErzeugen,
     terminEingeladenenHinzufuegen, terminMitgliederHinzufuegen, terminEinladungVerschicken, terminProbeVerschicken,
-    terminAenderungVerschicken, terminAbsagen, setTerminAntwortAdmin,
+    terminAenderungVerschicken, terminAbsagen, setTerminAntwortAdmin, setTerminTeilnahme,
     listTerminNachrichten, terminNachrichtVerschicken, terminNachrichtProtokoll,
     terminAnsehen, terminAntworten, setMeinTerminAntwort, listMeineTermine,
     getMeinOnboarding, mitgliedsantragEinreichen, getMeinMitgliedsantrag,

@@ -16,7 +16,7 @@
  * diesen Worker gibt: eine Schicht, die in einer halben Stunde beginnt,
  * erreicht per E-Mail niemanden, der schon unterwegs ist.
  */
-const CACHE = 'lpr-shell-v12';
+const CACHE = 'lpr-shell-v13';
 
 const SHELL = [
   '/einsatz.html',

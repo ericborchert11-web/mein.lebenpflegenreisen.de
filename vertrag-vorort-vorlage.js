@@ -29,12 +29,15 @@
   // 2026-11-30-1: mehrere Dienstarten je Vertrag (Einsatzliste), Preise je Auftrag,
   // Folgevertrag, angepasster KV mit Tagbegleitung, Abschluss per Scan oder E-Mail
   // (Briefing 27.11.2026, Anlage A; Migration CP). Einzelne Dienstart = alter Wortlaut.
-  var FASSUNG = '2026-11-30-1';
+  // 2026-12-13-1: zweite Variante "Nachtbegleitung zu Hause" (d.ortArt === 'haus',
+  // Eric 13.12.2026 nach dem Auftrag Dietze). Der Einrichtungs-Wortlaut bleibt unveraendert.
+  var FASSUNG = '2026-12-13-1';
   // Eigene Fassung, seit die Datenschutzinformation am 24.11.2026 fertig
   // geschrieben wurde (Pruefvermerke aufgeloest). Muss zu vertrag_werte
   // (fassung_datenschutz) und vertrag_vorort_gate() passen.
   // 2026-11-27-1: Abschnitt 4a Familienbericht, Abschnitt 2 und 4 ergaenzt.
-  var FASSUNG_DATENSCHUTZ = '2026-11-27-1';
+  // 2026-12-13-1: Variante "zu Hause" (keine Einrichtung, Pflegedienst statt Pflegepersonal).
+  var FASSUNG_DATENSCHUTZ = '2026-12-13-1';
   var VARIANTEN = {
     vertrag:     'vertrag-nachtbegleitung',
     kv:          'kv-nachtbegleitung',
@@ -258,6 +261,10 @@
   function kundinAmTablet(d) { return abschlussArt(d) === 'vorort'; }
   /** Unterschreibt der Verein? Nicht bei Annahme per E-Mail (Textform ohne Unterschrift). */
   function vereinUnterschreibt(d) { return abschlussArt(d) !== 'email'; }
+  /** Einsatzort: 'haus' = Wohnung der begleiteten Person, sonst Pflege- oder Wohneinrichtung. */
+  function zuHause(d) { return !!d && d.ortArt === 'haus'; }
+  /** Text je Einsatzort: Einrichtung (bisheriger Wortlaut) oder zu Hause. */
+  function jeOrt(d, einrichtung, haus) { return zuHause(d) ? haus : einrichtung; }
 
   var MAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 
@@ -311,15 +318,18 @@
     if (leer(k.email)) f.push('E-Mail-Adresse');
     else if (!MAIL_RE.test(String(k.email).trim())) f.push('E-Mail-Adresse ist ungültig');
     if (leer(p.vorname) || leer(p.nachname)) f.push('Name der begleiteten Person');
-    if (leer(e.name)) f.push('Einrichtung');
+    if (zuHause(d)) { if (leer(e.anschrift)) f.push('Anschrift des Einsatzorts'); }
+    else if (leer(e.name)) f.push('Einrichtung');
     if (art === 'kv') return f;
     if (leer(k.telefon)) f.push('Telefon der Auftraggeberin / des Auftraggebers');
     if (d.handlung !== 'eigen' && d.handlung !== 'vertretung') f.push('Handlungsform ankreuzen');
     if (d.handlung === 'vertretung' && d.vertretungsgrund !== 'vollmacht' && d.vertretungsgrund !== 'betreuung') {
       f.push('Vertretung: Vorsorgevollmacht oder Betreuung ankreuzen');
     }
-    if (leer(e.anschrift)) f.push('Anschrift der Einrichtung');
-    if (leer(e.zustimmungAm) || leer(e.zustimmungDurch)) f.push('Zustimmung der Einrichtung (Datum und Name)');
+    if (!zuHause(d)) {
+      if (leer(e.anschrift)) f.push('Anschrift der Einrichtung');
+      if (leer(e.zustimmungAm) || leer(e.zustimmungDurch)) f.push('Zustimmung der Einrichtung (Datum und Name)');
+    }
     var er = d.erkl || {};
     var a = abschlussArt(d);
     if (a === 'muendlich' || a === 'email') {
@@ -394,7 +404,7 @@
     h.push(kopf());
     if (!alsAnlage) h.push(banner(gate(werte, 'kv', d)));
     var titel = (fo ? 'Angepasster Kostenvoranschlag' : 'Kostenvoranschlag') + ' – '
-      + (tag ? 'Nacht- und Tagbegleitung' : 'Nachtbegleitung') + ' in Ihrer Einrichtung';
+      + (tag ? 'Nacht- und Tagbegleitung' : 'Nachtbegleitung') + jeOrt(d, ' in Ihrer Einrichtung', ' zu Hause');
     h.push('<div class="vv-titel"><div class="vv-akzent"></div>'
       + '<h1>' + titel + '</h1>'
       + '<div class="vv-meta">KV-Nr. ' + feld(n.kv) + ' · Datum ' + feld(datum(d.datum)) + ' · gültig bis '
@@ -415,18 +425,21 @@
           + eur(preis(d, werte, dk.dienst || r.posten[0].dienst)) + ' statt ' + eur(fo.alt_cents) + ' je Nacht.'
         : '';
       h.push('<p>vielen Dank für Ihr Vertrauen in den vergangenen Tagen. Gern begleiten wir '
-        + feld(nameVoll(p)) + ' weiterhin in den Nächten in ' + feld(e.name)
+        + feld(nameVoll(p)) + ' weiterhin in den Nächten ' + jeOrt(d, 'in ' + feld(e.name), 'zu Hause')
         + '. Dieser angepasste Kostenvoranschlag gilt für die Nächte ab dem ' + feld(datum(r.erste), 'kurz')
         + ' und ersetzt dafür den Kostenvoranschlag ' + feld(fo.kv_nr) + ' vom ' + feld(datum(fo.kv_datum), 'kurz') + '.'
         + dkSatz + tagSatz + '</p>');
     } else {
       h.push('<p>vielen Dank für Ihre Anfrage und das freundliche Gespräch. Gern begleiten wir '
-        + feld(nameVoll(p)) + ' in den Nächten in ' + feld(e.name)
-        + ', damit sie in der neuen Umgebung zur Ruhe kommt und nicht allein ist.' + tagSatz + '</p>');
+        + feld(nameVoll(p)) + jeOrt(d, ' in den Nächten in ' + feld(e.name)
+        + ', damit sie in der neuen Umgebung zur Ruhe kommt und nicht allein ist.',
+          ' in den Nächten zu Hause, damit die Nächte ruhig und sicher verlaufen und niemand allein wachen muss.') + tagSatz + '</p>');
     }
 
     h.push('<h2>Unsere Leistung je Nacht</h2>');
-    h.push('<p>Eine geschulte Begleitperson des Vereins ist die vereinbarte Zeit durchgehend anwesend. Sie gibt Orientierung und Sicherheit, beruhigt, ist für Gespräche da und holt bei Bedarf das Pflegepersonal der Einrichtung. Pflegerische und medizinische Aufgaben bleiben bei der Einrichtung.</p>');
+    h.push(jeOrt(d,
+      '<p>Eine geschulte Begleitperson des Vereins ist die vereinbarte Zeit durchgehend anwesend. Sie gibt Orientierung und Sicherheit, beruhigt, ist für Gespräche da und holt bei Bedarf das Pflegepersonal der Einrichtung. Pflegerische und medizinische Aufgaben bleiben bei der Einrichtung.</p>',
+      '<p>Eine geschulte Begleitperson des Vereins ist die vereinbarte Zeit durchgehend anwesend. Sie gibt Orientierung und Sicherheit, beruhigt, ist für Gespräche da und verständigt bei Bedarf Sie, einen von Ihnen beauftragten Pflegedienst oder den Rettungsdienst. Pflegerische und medizinische Aufgaben übernimmt die Begleitung nicht.</p>'));
 
     var abw = abwText(d, r);
     var posten = r.posten.length ? r.posten : [{ dienst: 'nacht12', bezeichnung: 'Nachtbegleitung', stunden: r.stunden, von: zeit(d, werte, 'nacht12').von, bis: zeit(d, werte, 'nacht12').bis, preis_cents: r.pauschale_cents }];
@@ -456,12 +469,12 @@
 
     if (tag) {
       h.push('<div class="vv-block"><h2>Tagbegleitung</h2><p>Auf Wunsch kommen wir auch tagsüber für vier Stunden, wenn Sie uns rechtzeitig Bescheid geben. Die Zeit lässt sich aktiv gestalten, zum Beispiel mit einem Spaziergang oder einem kleinen Ausflug an die frische Luft, soweit '
-        + feld(nameVoll(p)) + ' die Wege selbstständig gehen kann und die Einrichtung zustimmt. Anfahrt und Vorbereitung sind im Preis enthalten. Jeden Tagdienst vereinbaren wir einzeln in Textform (E-Mail genügt); er ist nicht Teil der oben genannten Nächte.</p></div>');
+        + feld(nameVoll(p)) + jeOrt(d, ' die Wege selbstständig gehen kann und die Einrichtung zustimmt.', ' die Wege selbstständig gehen kann.') + ' Anfahrt und Vorbereitung sind im Preis enthalten. Jeden Tagdienst vereinbaren wir einzeln in Textform (E-Mail genügt); er ist nicht Teil der oben genannten Nächte.</p></div>');
     }
 
     h.push('<div class="vv-block"><h2>Im Preis enthalten</h2><ul>'
       + '<li>Kennenlerntermin vor Ort und Aufnahmegespräch zu Gewohnheiten, Tagesablauf und nächtlichen Routinen</li>'
-      + '<li>Einsatzplanung und Abstimmung mit der Einrichtung</li>'
+      + jeOrt(d, '<li>Einsatzplanung und Abstimmung mit der Einrichtung</li>', '<li>Einsatzplanung und Abstimmung mit Ihnen</li>')
       + '<li>feste Ansprechperson im Verein für Sie als Angehörige</li>'
       + '<li>telefonische Erreichbarkeit des Vereins rund um die Uhr</li>'
       + '<li>kurze Rückmeldung nach jeder Nacht</li>'
@@ -513,7 +526,7 @@
     h.push(kopf());
     h.push(banner(gate(werte, 'vertrag', d)));
     h.push('<div class="vv-titel"><div class="vv-akzent"></div><h1>Dienstleistungsvertrag</h1>'
-      + '<div class="vv-unter">Nachtbegleitung in einer Pflege- oder Wohneinrichtung – Privatauftrag'
+      + '<div class="vv-unter">' + jeOrt(d, 'Nachtbegleitung in einer Pflege- oder Wohneinrichtung', 'Nachtbegleitung zu Hause') + ' – Privatauftrag'
       + (fo ? ' · Folgevertrag zu Vertrags-Nr. <span style="white-space:nowrap">' + feld(fo.vertrags_nr) + '</span>' : '') + '</div>'
       + '<div class="vv-meta">Vertrags-Nr. ' + feld(n.vertrag) + (leer(n.fall) ? '' : ' · Fall-Nr. ' + esc(n.fall)) + '</div></div>');
     if (mu) {
@@ -544,20 +557,31 @@
 
     h.push('<div class="vv-block"><h2>§ 1 Begleitete Person, Einsatzort</h2>'
       + para(1, 'Begleitete Person: ' + feld(leer(p.nachname) ? '' : [p.nachname, p.vorname].filter(function (s) { return !leer(s); }).join(', '))) + '</div>'
-      + para(2, 'Einsatzort: ' + feld([e.name, e.anschrift].filter(function (s) { return !leer(s); }).join(', ')) + ', ' + feld(e.wohnbereich))
-      + para(3, 'Ansprechperson der Einrichtung: ' + feld([ap.name, ap.funktion, ap.telefon].filter(function (s) { return !leer(s); }).join(', '))));
+      + (zuHause(d)
+        ? para(2, 'Einsatzort: Wohnung der begleiteten Person, ' + feld(e.anschrift))
+          + para(3, 'Ansprechperson in der Nacht: ' + feld([ap.name || nameVoll(k), ap.funktion, ap.telefon || k.telefon].filter(function (s) { return !leer(s); }).join(', ')))
+        : para(2, 'Einsatzort: ' + feld([e.name, e.anschrift].filter(function (s) { return !leer(s); }).join(', ')) + ', ' + feld(e.wohnbereich))
+          + para(3, 'Ansprechperson der Einrichtung: ' + feld([ap.name, ap.funktion, ap.telefon].filter(function (s) { return !leer(s); }).join(', ')))));
 
     h.push('<div class="vv-block"><h2>§ 2 Leistungen des Vereins</h2>'
       + para(1, 'Der Verein erbringt eine psychosoziale Nachtbegleitung in eigener Verantwortung. Sie umfasst:') + '</div>'
       + '<ol class="vv-abc">'
       + '<li><span>a)</span> durchgehende Anwesenheit einer Begleitperson bei der begleiteten Person in der vereinbarten Zeit,</li>'
-      + '<li><span>b)</span> Zuwendung, Gespräch, Beruhigung und Hilfe bei der Orientierung in der neuen Umgebung,</li>'
-      + '<li><span>c)</span> Begleitung auf Wegen innerhalb des Apartments oder Wohnbereichs, soweit die begleitete Person sie selbstständig gehen kann,</li>'
-      + '<li><span>d)</span> Bereitstellen von Getränken und kleinen Handreichungen, soweit die Einrichtung keine Einschränkungen mitgeteilt hat,</li>'
-      + '<li><span>e)</span> Hinzuziehen des Pflegepersonals der Einrichtung, sobald pflegerischer oder medizinischer Bedarf erkennbar wird,</li>'
-      + '<li><span>f)</span> eine kurze Rückmeldung an die Auftraggeberin / den Auftraggeber nach jeder Nacht sowie eine Übergabe an das Personal der Einrichtung.</li>'
+      + jeOrt(d,
+        '<li><span>b)</span> Zuwendung, Gespräch, Beruhigung und Hilfe bei der Orientierung in der neuen Umgebung,</li>'
+        + '<li><span>c)</span> Begleitung auf Wegen innerhalb des Apartments oder Wohnbereichs, soweit die begleitete Person sie selbstständig gehen kann,</li>'
+        + '<li><span>d)</span> Bereitstellen von Getränken und kleinen Handreichungen, soweit die Einrichtung keine Einschränkungen mitgeteilt hat,</li>'
+        + '<li><span>e)</span> Hinzuziehen des Pflegepersonals der Einrichtung, sobald pflegerischer oder medizinischer Bedarf erkennbar wird,</li>'
+        + '<li><span>f)</span> eine kurze Rückmeldung an die Auftraggeberin / den Auftraggeber nach jeder Nacht sowie eine Übergabe an das Personal der Einrichtung.</li>',
+        '<li><span>b)</span> Zuwendung, Gespräch, Beruhigung und Hilfe bei der Orientierung,</li>'
+        + '<li><span>c)</span> Begleitung auf Wegen innerhalb der Wohnung, soweit die begleitete Person sie selbstständig gehen kann,</li>'
+        + '<li><span>d)</span> Bereitstellen von Getränken und kleinen Handreichungen, soweit die Auftraggeberin / der Auftraggeber keine Einschränkungen mitgeteilt hat,</li>'
+        + '<li><span>e)</span> Verständigen der Auftraggeberin / des Auftraggebers, eines beauftragten Pflegedienstes, des ärztlichen Bereitschaftsdienstes oder des Rettungsdienstes, sobald pflegerischer oder medizinischer Bedarf erkennbar wird,</li>'
+        + '<li><span>f)</span> eine kurze Rückmeldung an die Auftraggeberin / den Auftraggeber nach jeder Nacht.</li>')
       + '</ol>'
-      + para(2, 'Im Preis enthalten sind ein Kennenlerntermin mit Aufnahmegespräch, die Einsatzplanung, die Abstimmung mit der Einrichtung, eine feste Ansprechperson im Verein und ein Abschlussgespräch.')
+      + para(2, 'Im Preis enthalten sind ein Kennenlerntermin mit Aufnahmegespräch, die Einsatzplanung, '
+        + jeOrt(d, 'die Abstimmung mit der Einrichtung', 'die Abstimmung mit der Auftraggeberin / dem Auftraggeber')
+        + ', eine feste Ansprechperson im Verein und ein Abschlussgespräch.')
       + para(3, 'Der Verein setzt geschulte, überwiegend ehrenamtlich tätige Begleitpersonen ein. Er wählt sie aus und teilt sie ein. Ein Wechsel der Begleitperson zwischen den Nächten ist möglich; der Verein bemüht sich um möglichst wenige Wechsel.'));
 
     h.push('<div class="vv-block"><h2>§ 3 Nicht geschuldete Leistungen</h2>'
@@ -571,17 +595,22 @@
       + '<li><span>f)</span> freiheitsentziehende oder freiheitsbeschränkende Maßnahmen,</li>'
       + '<li><span>g)</span> hauswirtschaftliche Leistungen.</li>'
       + '</ol>'
-      + para(2, 'Die pflegerische und medizinische Verantwortung für die begleitete Person bleibt vollständig bei der Einrichtung. Im Notfall verständigt die Begleitperson das Personal der Einrichtung und, falls erforderlich, den Rettungsdienst.'));
+      + para(2, jeOrt(d,
+        'Die pflegerische und medizinische Verantwortung für die begleitete Person bleibt vollständig bei der Einrichtung. Im Notfall verständigt die Begleitperson das Personal der Einrichtung und, falls erforderlich, den Rettungsdienst.',
+        'Die pflegerische und medizinische Versorgung der begleiteten Person bleibt bei der Auftraggeberin / dem Auftraggeber, den Angehörigen sowie den von ihnen beauftragten Pflegediensten und Ärzten. Im Notfall verständigt die Begleitperson den Rettungsdienst und die Auftraggeberin / den Auftraggeber.')));
 
-    h.push('<div class="vv-block"><h2>§ 4 Einsatzzeiten, Einrichtung</h2>'
+    h.push('<div class="vv-block"><h2>§ 4 Einsatzzeiten, ' + jeOrt(d, 'Einrichtung', 'Einsatzort') + '</h2>'
       + para(1, einsatzzeiten(d, werte, r)) + '</div>'
       + para(2, 'Zeitraum: erste Nacht ' + feld(datum(r.erste || d.ersteNacht), 'kurz') + ', letzte Nacht ' + feld(datum(r.letzte || letzteNacht(d)), 'kurz')
         + ', insgesamt ' + feld(r.naechte > 0 ? String(r.naechte) : '', 'kurz') + ' Nächte.'
         + (fo ? ' Dieser Vertrag schließt an den Vertrag Nr. ' + feld(fo.vertrags_nr) + ' an, der mit der Nacht vom ' + feld(datum(fo.letzte_nacht), 'kurz') + ' endet.' : ''))
       + para(3, 'Änderungen von Terminen und Umfang sowie eine Verlängerung vereinbaren die Parteien in Textform (E-Mail genügt). Für eine Verlängerung gelten die Bedingungen dieses Vertrags.')
-      + para(4, 'Voraussetzung jedes Einsatzes ist, dass die Einrichtung der Anwesenheit der Begleitperson zustimmt (Hausrecht). Haus-, Hygiene- und Besuchsregeln der Einrichtung sowie Anordnungen ihres Personals gehen diesem Vertrag vor. Die Einrichtung wurde informiert und hat zugestimmt am '
-        + feld(datum(e.zustimmungAm), 'kurz') + ' durch ' + feld(e.zustimmungDurch) + '.')
-      + para(5, 'Untersagt, unterbricht oder beendet die Einrichtung einen Einsatz, ist das keine Pflichtverletzung des Vereins.'));
+      + (zuHause(d)
+        ? para(4, 'Die Auftraggeberin / der Auftraggeber ermöglicht der Begleitperson zu den vereinbarten Zeiten den Zugang zur Wohnung und teilt mit, wer in der Nacht im Haushalt anwesend und im Notfall erreichbar ist. Hausregeln und Wünsche des Haushalts beachtet die Begleitperson, soweit sie mit diesem Vertrag vereinbar sind.')
+          + para(5, 'Wird der Begleitperson der Zugang nicht ermöglicht oder ein Einsatz vom Haushalt abgebrochen, ist das keine Pflichtverletzung des Vereins.')
+        : para(4, 'Voraussetzung jedes Einsatzes ist, dass die Einrichtung der Anwesenheit der Begleitperson zustimmt (Hausrecht). Haus-, Hygiene- und Besuchsregeln der Einrichtung sowie Anordnungen ihres Personals gehen diesem Vertrag vor. Die Einrichtung wurde informiert und hat zugestimmt am '
+          + feld(datum(e.zustimmungAm), 'kurz') + ' durch ' + feld(e.zustimmungDurch) + '.')
+          + para(5, 'Untersagt, unterbricht oder beendet die Einrichtung einen Einsatz, ist das keine Pflichtverletzung des Vereins.')));
 
     h.push('<div class="vv-block"><h2>§ 5 Vergütung, Abrechnung</h2>'
       + para(1, r.gemischt
@@ -603,8 +632,11 @@
       + para(2, 'Kann der Verein eine Nacht nicht besetzen, informiert er unverzüglich und bemüht sich um Ersatz. Die Vergütung für diese Nacht entfällt. Weitergehende Ansprüche bestehen nur nach Maßgabe von § 8.'));
 
     h.push('<div class="vv-block"><h2>§ 7 Mitwirkung</h2>'
-      + para(1, 'Die Auftraggeberin / der Auftraggeber informiert den Verein wahrheitsgemäß über die für die Begleitung wesentlichen Umstände (z. B. Gewohnheiten, Verhalten in der Nacht, Sturzgefahr, Vorgaben der Einrichtung) und teilt Änderungen unverzüglich mit.') + '</div>'
-      + para(2, 'Die Auftraggeberin / der Auftraggeber stellt sicher, dass die Einrichtung mit der Anwesenheit der Begleitpersonen einverstanden ist, und unterstützt den Verein bei der Abstimmung mit der Einrichtung.'));
+      + para(1, 'Die Auftraggeberin / der Auftraggeber informiert den Verein wahrheitsgemäß über die für die Begleitung wesentlichen Umstände (z. B. Gewohnheiten, Verhalten in der Nacht, Sturzgefahr, '
+        + jeOrt(d, 'Vorgaben der Einrichtung', 'Vorgaben von Ärzten oder Pflegedienst') + ') und teilt Änderungen unverzüglich mit.') + '</div>'
+      + para(2, jeOrt(d,
+        'Die Auftraggeberin / der Auftraggeber stellt sicher, dass die Einrichtung mit der Anwesenheit der Begleitpersonen einverstanden ist, und unterstützt den Verein bei der Abstimmung mit der Einrichtung.',
+        'Die Auftraggeberin / der Auftraggeber stellt sicher, dass die übrigen Bewohnerinnen und Bewohner des Haushalts mit der Anwesenheit der Begleitpersonen einverstanden sind, und sorgt dafür, dass sich die Begleitperson in der Wohnung sicher aufhalten kann.')));
 
     h.push('<div class="vv-block"><h2>§ 8 Haftung</h2>'
       + para(1, 'Der Verein haftet unbeschränkt bei Vorsatz und grober Fahrlässigkeit sowie bei Verletzung von Leben, Körper oder Gesundheit.') + '</div>'
@@ -615,12 +647,13 @@
       + para(1, 'Der Vertrag beginnt mit der ersten und endet mit der letzten vereinbarten Nacht, ohne dass es einer Kündigung bedarf.') + '</div>'
       + para(2, 'Die Auftraggeberin / der Auftraggeber kann den Vertrag jederzeit in Textform kündigen.')
       + para(3, 'Der Verein kann mit einer Frist von drei Tagen in Textform kündigen. Das Recht beider Parteien zur fristlosen Kündigung aus wichtigem Grund bleibt unberührt.')
-      + para(4, 'Der Vertrag endet ohne Kündigung, wenn die begleitete Person verstirbt oder dauerhaft aus der Einrichtung auszieht.'));
+      + para(4, jeOrt(d, 'Der Vertrag endet ohne Kündigung, wenn die begleitete Person verstirbt oder dauerhaft aus der Einrichtung auszieht.',
+        'Der Vertrag endet ohne Kündigung, wenn die begleitete Person verstirbt oder dauerhaft in eine Pflegeeinrichtung umzieht.')));
 
     h.push('<div class="vv-block"><h2>§ 10 Datenschutz</h2>'
       + para(1, 'Der Verein verarbeitet personenbezogene Daten der Vertragsparteien und der begleiteten Person ausschließlich zur Durchführung dieses Vertrags nach Maßgabe der DSGVO. Angaben zur Gesundheit werden nur erhoben, soweit sie für die Begleitung erforderlich sind.') + '</div>'
       + para(2, 'Die Einsatzdokumentation des Vereins wird unter einer Fallnummer geführt.')
-      + para(3, 'Auf Wunsch erhält die Auftraggeberin / der Auftraggeber einen persönlichen Link, über den nach jedem abgeschlossenen Dienst ein kurzer Bericht abrufbar ist: Dienstzeit, Tätigkeiten der Begleitung und die Uhrzeiten, zu denen das Pflegepersonal hinzugezogen wurde. Der Bericht enthält keine Angaben zur Gesundheit. Die Auftraggeberin / der Auftraggeber versichert, zum Empfang dieser Angaben über die begleitete Person berechtigt zu sein, und gibt den Link nicht an Dritte weiter.')
+      + para(3, 'Auf Wunsch erhält die Auftraggeberin / der Auftraggeber einen persönlichen Link, über den nach jedem abgeschlossenen Dienst ein kurzer Bericht abrufbar ist: Dienstzeit, Tätigkeiten der Begleitung und die Uhrzeiten, zu denen ' + jeOrt(d, 'das Pflegepersonal', 'Hilfe') + ' hinzugezogen wurde. Der Bericht enthält keine Angaben zur Gesundheit. Die Auftraggeberin / der Auftraggeber versichert, zum Empfang dieser Angaben über die begleitete Person berechtigt zu sein, und gibt den Link nicht an Dritte weiter.')
       + para(4, mu ? 'Einzelheiten ergeben sich aus der Datenschutzinformation des Vereins, die dieser Vertragsbestätigung beiliegt.'
         : em ? 'Einzelheiten ergeben sich aus der Datenschutzinformation des Vereins, die diesem Vertrag beiliegt.'
         : 'Einzelheiten ergeben sich aus der Datenschutzinformation des Vereins, die die Auftraggeberin / der Auftraggeber erhalten hat.'));
@@ -739,25 +772,33 @@
       + '<h2>2. Welche Daten wir verarbeiten</h2>'
       + '<ul class="vv-strich">'
       + '<li>Von Ihnen: Name, Anschrift, Telefon, E-Mail-Adresse, die Handlungsform (eigener Name oder Vertretung), Ihre Unterschrift, die Angaben aus der Abrechnung und, wenn Sie den Familienbericht nutzen, Ihren Namen als berechtigte Person.</li>'
-      + '<li>Von der begleiteten Person: Name, Einrichtung, Wohnbereich oder Apartment sowie Angaben zu Gewohnheiten und zum Verhalten in der Nacht, soweit Sie oder die Einrichtung sie uns für die Begleitung mitteilen. Darunter können Angaben zur Gesundheit sein, zum Beispiel eine Sturzgefahr.</li>'
-      + '<li>Von der Einrichtung: Name, Funktion und Telefon der Ansprechperson.</li>'
-      + '</ul>'
-      + '<p>Die Angaben zur begleiteten Person und zur Ansprechperson der Einrichtung erhalten wir von Ihnen oder von der Einrichtung.</p>'
+      + jeOrt(d,
+        '<li>Von der begleiteten Person: Name, Einrichtung, Wohnbereich oder Apartment sowie Angaben zu Gewohnheiten und zum Verhalten in der Nacht, soweit Sie oder die Einrichtung sie uns für die Begleitung mitteilen. Darunter können Angaben zur Gesundheit sein, zum Beispiel eine Sturzgefahr.</li>'
+        + '<li>Von der Einrichtung: Name, Funktion und Telefon der Ansprechperson.</li>'
+        + '</ul>'
+        + '<p>Die Angaben zur begleiteten Person und zur Ansprechperson der Einrichtung erhalten wir von Ihnen oder von der Einrichtung.</p>',
+        '<li>Von der begleiteten Person: Name, Anschrift des Einsatzorts sowie Angaben zu Gewohnheiten und zum Verhalten in der Nacht, soweit Sie sie uns für die Begleitung mitteilen. Darunter können Angaben zur Gesundheit sein, zum Beispiel eine Sturzgefahr.</li>'
+        + '<li>Von weiteren Ansprechpersonen, die Sie uns nennen (etwa Angehörige oder ein Pflegedienst): Name, Funktion und Telefon.</li>'
+        + '</ul>'
+        + '<p>Die Angaben zur begleiteten Person und zu weiteren Ansprechpersonen erhalten wir von Ihnen.</p>')
       + '<h2>3. Wofür und auf welcher Grundlage</h2>'
       + '<ul class="vv-strich">'
-      + '<li>Abschluss und Durchführung des Vertrags, Einsatzplanung, Abstimmung mit der Einrichtung, Rückmeldungen und Abrechnung: Art. 6 Abs. 1 Buchst. b DSGVO.</li>'
-      + '<li>Angaben zur Gesundheit der begleiteten Person verarbeiten wir nur, soweit sie für eine sichere Begleitung erforderlich sind: Art. 9 Abs. 2 Buchst. h und Abs. 3 DSGVO in Verbindung mit § 22 Abs. 1 Nr. 1 Buchst. b BDSG (Versorgung im Sozialbereich). Unsere Begleitpersonen sind schriftlich zur Verschwiegenheit verpflichtet. In einem Notfall geben wir die nötigen Angaben an das Personal der Einrichtung und den Rettungsdienst weiter: Art. 9 Abs. 2 Buchst. c DSGVO.</li>'
-      + '<li>Name und Telefon der Ansprechperson der Einrichtung: Art. 6 Abs. 1 Buchst. f DSGVO; unser berechtigtes Interesse ist die Abstimmung des Einsatzes.</li>'
+      + '<li>Abschluss und Durchführung des Vertrags, Einsatzplanung, ' + jeOrt(d, 'Abstimmung mit der Einrichtung', 'Abstimmung mit Ihnen') + ', Rückmeldungen und Abrechnung: Art. 6 Abs. 1 Buchst. b DSGVO.</li>'
+      + '<li>Angaben zur Gesundheit der begleiteten Person verarbeiten wir nur, soweit sie für eine sichere Begleitung erforderlich sind: Art. 9 Abs. 2 Buchst. h und Abs. 3 DSGVO in Verbindung mit § 22 Abs. 1 Nr. 1 Buchst. b BDSG (Versorgung im Sozialbereich). Unsere Begleitpersonen sind schriftlich zur Verschwiegenheit verpflichtet. In einem Notfall geben wir die nötigen Angaben an '
+        + jeOrt(d, 'das Personal der Einrichtung und den Rettungsdienst', 'den Rettungsdienst und den ärztlichen Bereitschaftsdienst') + ' weiter: Art. 9 Abs. 2 Buchst. c DSGVO.</li>'
+      + jeOrt(d, '<li>Name und Telefon der Ansprechperson der Einrichtung: Art. 6 Abs. 1 Buchst. f DSGVO; unser berechtigtes Interesse ist die Abstimmung des Einsatzes.</li>',
+        '<li>Name und Telefon weiterer Ansprechpersonen: Art. 6 Abs. 1 Buchst. f DSGVO; unser berechtigtes Interesse ist die Abstimmung des Einsatzes.</li>')
       + '<li>Aufbewahrung nach Steuerrecht: Art. 6 Abs. 1 Buchst. c DSGVO in Verbindung mit § 147 der Abgabenordnung.</li>'
       + '</ul>'
       + '<h2>4. Wie wir die Daten ablegen</h2>'
       + '<p>Vertrag, Kostenvoranschlag und Anlagen entstehen beim Termin auf einem Tablet des Vereins. Sie erhalten sie per E-Mail, eine Kopie geht an das Vorstandspostfach des Vereins und wird dort für die Dauer der Aufbewahrungspflicht aufbewahrt. In unserem Portal stehen nur Vertragsnummer, Fallnummer, Zeitraum, Anzahl der Nächte, Betrag und Bearbeitungsstand, keine Namen. Nutzen Sie den Familienbericht (Abschnitt 4a), legen wir die begleitete Person zusätzlich mit Name und Anschrift in unserem Portal an. Die Einsatzdokumentation führen wir unter der Fallnummer. Auf dem Tablet werden Ihre Eingaben nach dem Versand gelöscht.</p>'
       + '<h2>4a. Familienbericht (auf Wunsch)</h2>'
-      + '<p>Wenn Sie es wünschen, schicken wir Ihnen einen persönlichen Link. Darüber sehen Sie nach jedem abgeschlossenen Dienst der letzten 60 Tage: Datum und Dauer, was die Begleitung getan hat (etwa Gespräch, Vorlesen, Beruhigen) und zu welchen Uhrzeiten das Pflegepersonal hinzugezogen wurde – als Grund erscheint höchstens „war unruhig“, „wollte aufstehen“ oder „hatte einen Wunsch“. Angaben zur Gesundheit, Notizen der Begleitung und Namen von Pflegekräften erscheinen dort nicht. Den Link speichern wir nur als nicht umkehrbaren Prüfwert; er gilt höchstens 180 Tage, und wir können ihn jederzeit sperren. Rechtsgrundlage ist der Vertrag mit Ihnen (Art. 6 Abs. 1 Buchst. b DSGVO); soweit Sie die begleitete Person gesetzlich vertreten oder von ihr bevollmächtigt sind, erhalten Sie die Angaben in dieser Eigenschaft.</p>'
+      + '<p>Wenn Sie es wünschen, schicken wir Ihnen einen persönlichen Link. Darüber sehen Sie nach jedem abgeschlossenen Dienst der letzten 60 Tage: Datum und Dauer, was die Begleitung getan hat (etwa Gespräch, Vorlesen, Beruhigen) und zu welchen Uhrzeiten ' + jeOrt(d, 'das Pflegepersonal', 'Hilfe') + ' hinzugezogen wurde – als Grund erscheint höchstens „war unruhig“, „wollte aufstehen“ oder „hatte einen Wunsch“. Angaben zur Gesundheit, Notizen der Begleitung und Namen von Pflegekräften erscheinen dort nicht. Den Link speichern wir nur als nicht umkehrbaren Prüfwert; er gilt höchstens 180 Tage, und wir können ihn jederzeit sperren. Rechtsgrundlage ist der Vertrag mit Ihnen (Art. 6 Abs. 1 Buchst. b DSGVO); soweit Sie die begleitete Person gesetzlich vertreten oder von ihr bevollmächtigt sind, erhalten Sie die Angaben in dieser Eigenschaft.</p>'
       + '<h2>5. Wer die Daten erhält</h2>'
       + '<ul class="vv-strich">'
       + '<li>die eingesetzten Begleitpersonen, und nur das, was sie für die Nacht brauchen,</li>'
-      + '<li>die Einrichtung, zur Abstimmung des Einsatzes und für die Übergabe,</li>'
+      + jeOrt(d, '<li>die Einrichtung, zur Abstimmung des Einsatzes und für die Übergabe,</li>',
+        '<li>im Notfall Rettungsdienst und ärztlicher Bereitschaftsdienst, soweit für die Hilfe nötig,</li>')
       + '<li>Dienstleister, die in unserem Auftrag und nach unseren Weisungen arbeiten (Art. 28 DSGVO): E-Mail-Postfach (Google Workspace, Google Ireland Ltd., Dublin), E-Mail-Versand (Resend, Inc., USA) und Portal-Datenbank (Supabase, Inc., USA, Rechenzentrum in Frankfurt am Main),</li>'
       + '<li>Steuerberatung und Finanzbehörden, soweit das Gesetz es verlangt.</li>'
       + '</ul>'
@@ -767,7 +808,7 @@
       + '<h2>7. Ihre Rechte</h2>'
       + '<p>Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18) und Datenübertragbarkeit (Art. 20). Einer Verarbeitung auf Grundlage unseres berechtigten Interesses können Sie widersprechen (Art. 21). Sie können sich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel bei der Berliner Beauftragten für Datenschutz und Informationsfreiheit.</p>'
       + '<h2>8. Müssen Sie die Daten angeben?</h2>'
-      + '<p>Ohne die Angaben zu Ihrer Person, zur begleiteten Person und zur Einrichtung können wir den Vertrag nicht schließen. Angaben zur Gesundheit sind freiwillig; ohne sie kann die Begleitung weniger gut auf die Person eingehen. Eine automatisierte Entscheidung findet nicht statt.</p>';
+      + '<p>Ohne die Angaben zu Ihrer Person, zur begleiteten Person und ' + jeOrt(d, 'zur Einrichtung', 'zum Einsatzort') + ' können wir den Vertrag nicht schließen. Angaben zur Gesundheit sind freiwillig; ohne sie kann die Begleitung weniger gut auf die Person eingehen. Eine automatisierte Entscheidung findet nicht statt.</p>';
   }
 
   // ── Pakete ─────────────────────────────────────────────────────────────
@@ -899,7 +940,7 @@
   var VertragVorort = {
     FASSUNG: FASSUNG, FASSUNG_DATENSCHUTZ: FASSUNG_DATENSCHUTZ, VARIANTEN: VARIANTEN,
     berechne: berechne, gate: gate, pflichtfehlt: pflichtfehlt, muendlich: muendlich,
-    abschlussArt: abschlussArt, kundinAmTablet: kundinAmTablet, vereinUnterschreibt: vereinUnterschreibt,
+    abschlussArt: abschlussArt, kundinAmTablet: kundinAmTablet, vereinUnterschreibt: vereinUnterschreibt, zuHause: zuHause,
     einsatzListe: einsatzListe, nachtListe: nachtListe, konditionen: konditionen, konditionenAbweichend: konditionenAbweichend,
     preis: preis, zeit: zeit, DIENSTE: DIENSTE, erstAbw: erstAbw, dienstName: dienstName,
     naechteZwischen: naechteZwischen, plusTage: plusTage, uhrPlus: uhrPlus, dauer: dauer,

@@ -184,18 +184,23 @@ dialog.vv-dlg h2 { font-family:'Bricolage Grotesque',sans-serif; margin:0 0 10px
       </div>
 
       <div class="vv-karte" data-schritt="3">
-        <h2>3 · Begleitete Person und Einrichtung</h2>
+        <h2>3 · Begleitete Person und Einsatzort</h2>
+        <div class="vv-wahl" id="ortart-wahl" style="margin-bottom:16px">
+          <label><input type="radio" name="ortart" value="einrichtung"><span><b>In einer Einrichtung</b>Pflege- oder Wohneinrichtung, mit Zustimmung der Einrichtung</span></label>
+          <label><input type="radio" name="ortart" value="haus"><span><b>Zu Hause</b>In der Wohnung der begleiteten Person</span></label>
+        </div>
         <div class="vv-raster">
           <div class="vv-f"><label for="f-pvorname">Vorname (begleitete Person)</label><input id="f-pvorname" autocomplete="off" data-feld="person.vorname"></div>
           <div class="vv-f"><label for="f-pnachname">Nachname (begleitete Person)</label><input id="f-pnachname" autocomplete="off" data-feld="person.nachname"></div>
-          <div class="vv-f"><label for="f-einr">Einrichtung</label><input id="f-einr" autocomplete="off" data-feld="einrichtung.name"></div>
-          <div class="vv-f" data-nur="vertrag"><label for="f-einranschr">Anschrift der Einrichtung</label><input id="f-einranschr" autocomplete="off" data-feld="einrichtung.anschrift"></div>
-          <div class="vv-f" data-nur="vertrag"><label for="f-wb">Wohnbereich / Apartment</label><input id="f-wb" autocomplete="off" data-feld="einrichtung.wohnbereich"></div>
-          <div class="vv-f" data-nur="vertrag"><label for="f-apname">Ansprechperson (Name)</label><input id="f-apname" autocomplete="off" data-feld="einrichtung.ansprech.name"></div>
+          <div class="vv-f" data-ort="einrichtung"><label for="f-einr">Einrichtung</label><input id="f-einr" autocomplete="off" data-feld="einrichtung.name"></div>
+          <div class="vv-f" data-ort="haus"><label for="f-hausanschr">Anschrift der Wohnung</label><input id="f-hausanschr" autocomplete="off" data-feld="einrichtung.anschrift"><small><a href="#" id="f-hausanschr-wie">wie Auftraggeberin</a></small></div>
+          <div class="vv-f" data-nur="vertrag" data-ort="einrichtung"><label for="f-einranschr">Anschrift der Einrichtung</label><input id="f-einranschr" autocomplete="off" data-feld="einrichtung.anschrift"></div>
+          <div class="vv-f" data-nur="vertrag" data-ort="einrichtung"><label for="f-wb">Wohnbereich / Apartment</label><input id="f-wb" autocomplete="off" data-feld="einrichtung.wohnbereich"></div>
+          <div class="vv-f" data-nur="vertrag"><label for="f-apname"><span data-ort="einrichtung">Ansprechperson (Name)</span><span data-ort="haus">Ansprechperson in der Nacht (leer = Auftraggeberin)</span></label><input id="f-apname" autocomplete="off" data-feld="einrichtung.ansprech.name"></div>
           <div class="vv-f" data-nur="vertrag"><label for="f-apfkt">Funktion</label><input id="f-apfkt" autocomplete="off" data-feld="einrichtung.ansprech.funktion"></div>
           <div class="vv-f" data-nur="vertrag"><label for="f-aptel">Telefon Ansprechperson</label><input id="f-aptel" type="tel" autocomplete="off" data-feld="einrichtung.ansprech.telefon"></div>
-          <div class="vv-f" data-nur="vertrag"><label for="f-zustam">Einrichtung hat zugestimmt am</label><input id="f-zustam" type="date" data-feld="einrichtung.zustimmungAm"></div>
-          <div class="vv-f" data-nur="vertrag"><label for="f-zustdurch">Zustimmung durch (Name)</label><input id="f-zustdurch" autocomplete="off" data-feld="einrichtung.zustimmungDurch"></div>
+          <div class="vv-f" data-nur="vertrag" data-ort="einrichtung"><label for="f-zustam">Einrichtung hat zugestimmt am</label><input id="f-zustam" type="date" data-feld="einrichtung.zustimmungAm"></div>
+          <div class="vv-f" data-nur="vertrag" data-ort="einrichtung"><label for="f-zustdurch">Zustimmung durch (Name)</label><input id="f-zustdurch" autocomplete="off" data-feld="einrichtung.zustimmungDurch"></div>
         </div>
       </div>
 
@@ -298,7 +303,7 @@ dialog.vv-dlg h2 { font-family:'Bricolage Grotesque',sans-serif; margin:0 0 10px
 
 <script src="app.js?v20261130a"></script>
 <script src="rechnung-hinweise.js?v20261007b"></script>
-<script src="vertrag-vorort-vorlage.js?v20261130a"></script>
+<script src="vertrag-vorort-vorlage.js?v20261213a"></script>
 <script src="vertrag-vorort-pdf.js?v20261124a"></script>
 <script src="layout.js"></script>
 <script>
@@ -470,7 +475,7 @@ function leererEntwurf(art, abschluss) {
     angelegt: Date.now(), geaendert: Date.now(), vorgang: null, nummern: {},
     ersteNacht: '', naechte: '', letzteNacht: '', einsatz: [], dienstStandard: 'nacht12',
     zeiten: standardZeiten(), konditionen: standardKonditionen(), konditionenFrei: false, tagAngebot: false, folge: null, dankeschoen: null,
-    kundin: {}, handlung: '', vertretungsgrund: '', person: {}, einrichtung: { ansprech: {} },
+    kundin: {}, handlung: '', vertretungsgrund: '', person: {}, ortArt: 'einrichtung', einrichtung: { ansprech: {} },
     erkl: {}, ort: 'Berlin', datum: d, nameDruck: '', kvGueltigBis: VV.plusTage(d, 14),
     unterschriften: { kundin: null, verein: null }, unterschriftAm: { kundin: null, verein: null }
   };
@@ -501,10 +506,17 @@ function felderFuellen() {
   document.querySelectorAll('[data-feld]').forEach((el) => { const v = holen(el.dataset.feld); el.value = v == null ? '' : v; });
   document.querySelectorAll('input[name="handlung"]').forEach((r) => { r.checked = r.value === F.handlung; });
   document.querySelectorAll('input[name="grund"]').forEach((r) => { r.checked = r.value === F.vertretungsgrund; });
+  document.querySelectorAll('input[name="ortart"]').forEach((r) => { r.checked = r.value === (F.ortArt === 'haus' ? 'haus' : 'einrichtung'); });
+  ortAnzeigen();
   document.querySelectorAll('input[name="abschluss"]').forEach((r) => { r.checked = r.value === abschluss(); });
   document.querySelectorAll('[data-erkl]').forEach((c) => { c.checked = F.erkl[c.dataset.erkl] === true; });
   $('f-tag').checked = !!F.tagAngebot;
   renderLeistung(); markieren(); renderSumme();
+}
+/** Felder je Einsatzort (Einrichtung / zu Hause) zeigen; data-nur (Vertrag/KV) gilt weiter. */
+function ortAnzeigen() {
+  const o = F && F.ortArt === 'haus' ? 'haus' : 'einrichtung';
+  document.querySelectorAll('[data-ort]').forEach((e) => { const nurPasst = !e.dataset.nur || e.dataset.nur === F.art; e.hidden = !nurPasst || e.dataset.ort !== o; });
 }
 function markieren() {
   document.querySelectorAll('.vv-wahl label, .vv-erkl label').forEach((l) => { const i = l.querySelector('input'); l.classList.toggle('an', !!(i && i.checked)); });
@@ -683,6 +695,7 @@ function zeige(n) {
   document.querySelectorAll('[data-nur]').forEach((e) => { if (!e.hasAttribute('data-schritt')) e.hidden = e.dataset.nur !== F.art; });
   document.querySelectorAll('[data-schritt][data-nur]').forEach((k) => { if (k.dataset.nur !== F.art) k.hidden = true; });
   document.querySelectorAll('[data-abschluss]').forEach((e) => { e.hidden = e.dataset.abschluss.split(' ').indexOf(abschluss()) < 0; });
+  ortAnzeigen();
   renderSchritte();
   if (n === 4) renderLesen();
   if (n === 6) renderUnterschriften();
@@ -718,7 +731,7 @@ function fehltListe(el, liste) {
     const li = document.createElement('li'); li.textContent = t;
     const ziel = /Nummer/.test(t) ? null : /Unterschrift|Ort und Datum|Druckschrift/.test(t) ? 6
       : /Modell|Uhrzeit|Nacht/.test(t) ? 1 : /Erklärung/.test(t) ? 5
-      : /begleiteten Person|Einrichtung/.test(t) ? 3 : 2;
+      : /begleiteten Person|Einrichtung|Einsatzorts/.test(t) ? 3 : 2;
     if (ziel && ziel !== aktSchritt && sichtbareSchritte().indexOf(ziel) >= 0) { li.appendChild(document.createTextNode(' — ')); const a = document.createElement('a'); a.href = '#'; a.textContent = 'zu Schritt ' + SCHRITT_NAME[ziel]; a.onclick = (e) => { e.preventDefault(); zeige(ziel); }; li.appendChild(a); }
     ul.appendChild(li);
   });
@@ -1029,6 +1042,13 @@ async function init() {
   document.querySelectorAll('input[name="handlung"]').forEach((r) => r.addEventListener('change', () => { F.handlung = r.value; if (r.value !== 'vertretung') F.vertretungsgrund = ''; felderFuellen(); pdfVeraltet(); speichern(); }));
   document.querySelectorAll('input[name="abschluss"]').forEach((r) => r.addEventListener('change', () => { F.abschluss = r.value; felderFuellen(); pdfVeraltet(); speichern(); zeige(aktSchritt); }));
   document.querySelectorAll('input[name="grund"]').forEach((r) => r.addEventListener('change', () => { F.vertretungsgrund = r.value; markieren(); pdfVeraltet(); speichern(); }));
+  document.querySelectorAll('input[name="ortart"]').forEach((r) => r.addEventListener('change', () => { F.ortArt = r.value; felderFuellen(); pdfVeraltet(); speichern(); }));
+  $('f-hausanschr-wie').addEventListener('click', (e) => {
+    e.preventDefault();
+    const k = F.kundin || {};
+    setzen('einrichtung.anschrift', [k.strasse, k.plzOrt].filter((x) => x && String(x).trim()).join(', '));
+    felderFuellen(); pdfVeraltet(); speichern();
+  });
   document.querySelectorAll('[data-erkl]').forEach((c) => c.addEventListener('change', () => { F.erkl[c.dataset.erkl] = c.checked; markieren(); pdfVeraltet(); speichern(); }));
   $('f-alle').addEventListener('change', () => { F.dienstStandard = $('f-alle').value; (F.einsatz || []).forEach((n) => { n.dienst = F.dienstStandard; }); renderLeistung(); renderSumme(); pdfVeraltet(); speichern(); konditionenSpeichern(); });
   $('f-tag').addEventListener('change', () => { F.tagAngebot = $('f-tag').checked; renderLeistung(); renderSumme(); pdfVeraltet(); speichern(); konditionenSpeichern(); });

@@ -78,7 +78,7 @@ for (const [name, html] of [['Paket', VV.paketHtml(FALL, WERTE, VEREIN)], ['KV',
     pruefe(`${name}: kein "${weg}"`, !html.includes(weg), '');
   }
 }
-pruefe('Fassung 2026-11-30-1', VV.FASSUNG === '2026-11-30-1', VV.FASSUNG);
+pruefe('Fassung 2026-12-13-1', VV.FASSUNG === '2026-12-13-1', VV.FASSUNG);
 // Quelltext selbst: kein Eurobetrag
 const ohneKommentare = quelle.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 pruefe('Quelltext ohne Eurobetrag', !/\d+,\d{2}\s*(€|EUR)/.test(ohneKommentare), (ohneKommentare.match(/\d+,\d{2}\s*(€|EUR)/) || [''])[0]);
@@ -106,7 +106,7 @@ pruefe('Paket: drei Seitenumbrüche + einer', (voll.match(/class="vv-umbruch"/g)
 
 // 4b — Datenschutzinformation fertig (seit 24.11.2026, Fassung 2026-11-24-2)
 pruefe('Datenschutz: keine Pruefvermerke', !voll.includes('[prüfen') && !voll.includes('vv-pruef') && !/Frist festlegen/.test(voll), '');
-pruefe('Datenschutz: eigene Fassung', VV.FASSUNG_DATENSCHUTZ === '2026-11-27-1', VV.FASSUNG_DATENSCHUTZ);
+pruefe('Datenschutz: eigene Fassung', VV.FASSUNG_DATENSCHUTZ === '2026-12-13-1', VV.FASSUNG_DATENSCHUTZ);
 // 4c — Familienbericht (27.11.2026, Familienzugang)
 pruefe('Vertrag: § 10 Abs. 3 Familienbericht', voll.includes('persönlichen Link, über den nach jedem abgeschlossenen Dienst') && voll.includes('gibt den Link nicht an Dritte weiter'), '');
 pruefe('Datenschutz: Abschnitt 4a Familienbericht', voll.includes('4a. Familienbericht (auf Wunsch)') && voll.includes('nicht umkehrbaren Prüfwert'), '');
@@ -267,6 +267,27 @@ pruefe('Nachtliste: über den Jahreswechsel', VV.nachtListe(['2026-12-31', '2027
 const ABW2 = { ...MIX, einsatz: MIX.einsatz.map((n, i) => i === 3 ? { ...n, von: '23:00', bis: '06:00' } : n) };
 pruefe('abweichende Uhrzeit einer späteren Nacht', VV.paketHtml(ABW2, WERTE_NEU, VEREIN).includes('Abweichend davon: Nacht vom 01.12.2026 von 23:00 Uhr bis 06:00 Uhr.'), '');
 pruefe('abweichende Uhrzeit: nur Beginn = Fehler', VV.pflichtfehlt({ ...MIX, einsatz: [{ datum: '2026-12-01', dienst: 'nacht8', von: '23:00' }] }, 'kv', WERTE_NEU).some((t) => /einer Nacht/.test(t)), '');
+
+// 10 — Fassung 2026-12-13-1: Nachtbegleitung zu Hause (ortArt 'haus')
+const HAUS = { ...MIX, abschluss: 'muendlich', ortArt: 'haus', erkl: { emailPdf: true },
+  einrichtung: { anschrift: 'Musterweg 1, 10115 Berlin', ansprech: {} }, unterschriften: { verein: 'data:image/png;base64,AAAA' } };
+const hausPaket = VV.paketHtml(HAUS, WERTE_NEU, VEREIN);
+const hausKv = VV.kvHtml(HAUS, WERTE_NEU, VEREIN);
+pruefe('Haus: Pflichtfelder ohne Einrichtung und Zustimmung', VV.pflichtfehlt(HAUS, 'vertrag', WERTE_NEU).length === 0, VV.pflichtfehlt(HAUS, 'vertrag', WERTE_NEU).join(' | '));
+pruefe('Haus: ohne Anschrift fehlt Einsatzort', VV.pflichtfehlt({ ...HAUS, einrichtung: { ansprech: {} } }, 'vertrag', WERTE_NEU).includes('Anschrift des Einsatzorts'), '');
+pruefe('Haus: Untertitel', hausPaket.includes('Nachtbegleitung zu Hause – Privatauftrag'), '');
+pruefe('Haus: Einsatzort Wohnung', hausPaket.includes('Einsatzort: Wohnung der begleiteten Person, <b>Musterweg 1, 10115 Berlin</b>') || hausPaket.includes('Einsatzort: Wohnung der begleiteten Person'), '');
+pruefe('Haus: Ansprechperson = Auftraggeberin', hausPaket.includes('Ansprechperson in der Nacht:') && hausPaket.includes('030 1234567'), '');
+pruefe('Haus: KV-Titel', hausKv.includes('Nachtbegleitung zu Hause</h1>'), '');
+for (const [name, html] of [['Haus-Paket', hausPaket], ['Haus-KV', hausKv]]) {
+  for (const weg of ['Einrichtung', 'Pflegepersonal', 'Wohnbereich', 'Apartment', 'neuen Umgebung', 'Storno', 'Ausfall']) {
+    pruefe(`${name}: kein "${weg}"`, !html.includes(weg), (html.match(new RegExp('.{60}' + weg + '.{60}')) || [''])[0]);
+  }
+}
+const einrPaket = VV.paketHtml({ ...HAUS, ortArt: 'einrichtung', einrichtung: FALL.einrichtung }, WERTE_NEU, VEREIN);
+pruefe('Einrichtung unverändert: Untertitel', einrPaket.includes('Nachtbegleitung in einer Pflege- oder Wohneinrichtung – Privatauftrag'), '');
+pruefe('Einrichtung unverändert: Zustimmung', einrPaket.includes('Die Einrichtung wurde informiert und hat zugestimmt am'), '');
+pruefe('ohne ortArt = Einrichtung', VV.paketHtml({ ...HAUS, ortArt: undefined, einrichtung: FALL.einrichtung }, WERTE_NEU, VEREIN) === einrPaket, '');
 
 if (fehler.length) {
   console.error(`✗ ${fehler.length} Prüfung(en) fehlgeschlagen:\n  - ` + fehler.join('\n  - '));

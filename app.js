@@ -6705,6 +6705,21 @@
     } catch(e) { console.error('[LPR] playbookKapitel failed:', e); return null; }
   }
 
+  // ---- Vorstandsseiten (Marketing-Hub u. a.) -----------------------------
+  // Wie das Playbook: Inhalt in der Datenbank, nicht im oeffentlichen Repo.
+  // Lesen nur der Vorstand (Policy ueber is_board()).
+  // Rueckgabe: null = Fehler, [] = nichts eingespielt.
+  async function adminSeiten() {
+    try {
+      const { data, error } = await (await sb())
+        .from('admin_seiten')
+        .select('slug,titel,html,stand')
+        .order('slug', { ascending: true });
+      if (error) { console.error('[LPR] adminSeiten:', error); return null; }
+      return data || [];
+    } catch(e) { console.error('[LPR] adminSeiten failed:', e); return null; }
+  }
+
   async function foerderListProgramme() {
     try {
       const { data, error } = await (await sb())
@@ -9175,7 +9190,7 @@
     meineAuslageEinreichen, meinenAuslageEntwurfEinreichen,
     uploadAuslageBelege, listAuslageBelege, zaehleAuslageBelege, auslageBelegUrl, deleteAuslageBeleg,
     // Fördermittel-Cockpit
-    playbookKapitel,
+    playbookKapitel, adminSeiten,
     foerderListProgramme, foerderListAufgaben, foerderListNotizen,
     boardFehlbedarfNachtragen, boardOffeneDiensteAnlegen, boardOffeneKundendiensteAnlegen, boardOffeneDienste,
     boardOffenerDienstStatus, boardOffenerDienstLoeschen, boardOffenenDienstBesetzen, boardBuchungTauschen,

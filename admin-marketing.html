@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="theme-color" content="#1A3A2A">
+<title>Marketing · Leben Pflegen Reisen e.V.</title>
+<meta name="robots" content="noindex, nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+.mk-wrap { max-width: 1320px; margin: 24px auto 60px; padding: 0 16px; }
+.back-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 0 0 12px; font-size: 14px; font-weight: 600;
+  color: var(--green-deep); text-decoration: none;
+}
+.back-link:hover { text-decoration: underline; }
+.mk-kopf {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.mk-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.mk-tabs button {
+  font: 600 15px 'Instrument Sans', sans-serif; min-height: 44px; padding: 8px 16px;
+  border: 1.5px solid var(--green-deep); background: #fff; color: var(--green-deep);
+  border-radius: 999px; cursor: pointer;
+}
+.mk-tabs button[aria-pressed="true"] { background: var(--green-deep); color: #fff; }
+.mk-tabs button:focus-visible { outline: 3px solid #C8F135; outline-offset: 2px; }
+.mk-rechts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.mk-intern {
+  border: 1.5px solid #A8382B; color: #A8382B; border-radius: 999px;
+  padding: 3px 10px; font-weight: 600;
+}
+.mk-rahmen { width: 100%; border: 0; display: block; min-height: 70vh; background: #1A3A2A; }
+.mk-laden { padding: 40px 0; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<a href="#main" class="sr-only">Zum Hauptinhalt springen</a>
+
+<main id="main">
+<div class="mk-wrap">
+  <a href="admin-cockpit.html" class="back-link">← Zurück</a>
+  <div class="mk-kopf">
+    <div class="mk-tabs" id="mk-tabs" role="group" aria-label="Seite wählen"></div>
+    <div class="mk-rechts"><span class="mk-intern">Intern · nicht zur Weitergabe</span><span id="mk-stand"></span></div>
+  </div>
+  <div id="mk-inhalt"><p class="mk-laden">Wird geladen …</p></div>
+</div>
+</main>
+
+<script src="app.js"></script>
+<script src="layout.js"></script>
+<script>
+'use strict';
+
+LPR_Layout.init({ page: 'marketing' });
+if (!LPR.requireRole('admin', 'login.html?next=admin-marketing.html')) throw new Error('kein Zugriff');
+
+// Die Seiten sind eigenstaendige HTML-Dokumente mit eigenem Stil und Skript.
+// Sie laufen in einem abgeschotteten Rahmen (sandbox ohne allow-same-origin):
+// kein Zugriff auf Sitzung, Cookies oder Portal. Hoehe, Sprungmarken und
+// Seitenwechsel meldet die Seite per postMessage; der Absender wird geprueft.
+const BRUECKE = `<base target="_blank"><script>
+(function(){
+  function melde(){ parent.postMessage({ lpr: 'hoehe', h: document.documentElement.scrollHeight }, '*'); }
+  addEventListener('load', melde); addEventListener('resize', melde);
+  new ResizeObserver(melde).observe(document.documentElement);
+  document.addEventListener('click', function(e){
+    var a = e.target.closest && e.target.closest('a'); if (!a) return;
+    var seite = a.getAttribute('data-seite');
+    if (seite) { e.preventDefault(); parent.postMessage({ lpr: 'seite', slug: seite }, '*'); return; }
+    var h = a.getAttribute('href') || '';
+    if (h.charAt(0) === '#' && h.length > 1) {
+      var ziel = document.getElementById(h.slice(1));
+      if (ziel) { e.preventDefault(); parent.postMessage({ lpr: 'sprung', y: ziel.getBoundingClientRect().top + scrollY }, '*'); }
+    }
+  });
+})();
+<\/script>`;
+
+let SEITEN = [];
+let rahmen = null;
+
+function zeige(slug) {
+  const s = SEITEN.find(x => x.slug === slug) || SEITEN[0];
+  document.querySelectorAll('#mk-tabs button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.slug === s.slug)));
+  document.getElementById('mk-stand').textContent =
+    s.stand ? 'Stand ' + new Date(s.stand).toLocaleDateString('de-DE') : '';
+  const box = document.getElementById('mk-inhalt');
+  box.innerHTML = '';
+  rahmen = document.createElement('iframe');
+  rahmen.className = 'mk-rahmen';
+  rahmen.title = s.titel;
+  rahmen.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
+  rahmen.setAttribute('referrerpolicy', 'no-referrer');
+  const html = String(s.html || '');
+  rahmen.srcdoc = /<head[^>]*>/i.test(html)
+    ? html.replace(/<head([^>]*)>/i, '<head$1>' + BRUECKE)
+    : BRUECKE + html;
+  box.appendChild(rahmen);
+  if (location.hash.slice(1) !== s.slug) history.replaceState(null, '', '#' + s.slug);
+}
+
+window.addEventListener('message', e => {
+  if (!rahmen || e.source !== rahmen.contentWindow) return;
+  const d = e.data || {};
+  if (d.lpr === 'hoehe' && Number.isFinite(d.h)) rahmen.style.height = Math.min(d.h, 60000) + 'px';
+  if (d.lpr === 'sprung' && Number.isFinite(d.y)) {
+    window.scrollTo({ top: rahmen.getBoundingClientRect().top + window.scrollY + d.y - 12, behavior: 'smooth' });
+  }
+  if (d.lpr === 'seite' && typeof d.slug === 'string' && SEITEN.some(x => x.slug === d.slug)) {
+    zeige(d.slug); window.scrollTo({ top: 0 });
+  }
+});
+
+window.addEventListener('hashchange', () => {
+  const slug = location.hash.slice(1);
+  if (SEITEN.some(x => x.slug === slug)) zeige(slug);
+});
+
+(async function () {
+  const daten = await LPR.adminSeiten();
+  const box = document.getElementById('mk-inhalt');
+  if (daten === null) {
+    box.innerHTML = '<p class="mk-laden">Die Seiten konnten nicht geladen werden. ' +
+      'Bitte neu anmelden; bleibt es dabei, steht der Fehler in der Browserkonsole.</p>';
+    return;
+  }
+  if (!daten.length) { box.innerHTML = '<p class="mk-laden">Es sind noch keine Seiten eingespielt.</p>'; return; }
+  // Der Hub zuerst, danach alphabetisch.
+  SEITEN = daten.sort((a, b) => (a.slug === 'marketing-hub' ? -1 : b.slug === 'marketing-hub' ? 1 : a.slug.localeCompare(b.slug)));
+  document.getElementById('mk-tabs').innerHTML = SEITEN.map(s =>
+    `<button type="button" data-slug="${LPR_Layout.escapeHtml(s.slug).replace(/"/g, '&quot;')}" aria-pressed="false">${LPR_Layout.escapeHtml(s.titel)}</button>`).join('');
+  document.querySelectorAll('#mk-tabs button').forEach(b => b.addEventListener('click', () => zeige(b.dataset.slug)));
+  zeige(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>

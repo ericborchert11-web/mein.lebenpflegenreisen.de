@@ -165,6 +165,8 @@
           // Das Playbook steht wie das Cockpit ausserhalb der Gruppen: es ist
           // Nachschlagewerk fuer alle drei Sparten, nicht Teil einer davon.
           punkt('admin-playbook.html', 'playbook', 'Playbook') +
+          // Marketing steht daneben: Uebersicht ueber alle Kanaele, Budget, Plan.
+          punkt('admin-marketing.html', 'marketing', 'Marketing') +
           gruppe('Menschen',
             ['admin', 'mitglieder', 'ehrenamt-interesse', 'onboarding-admin', 'termine-admin', 'versammlungen-admin'],
             punkt('admin-mitwirkende.html', 'admin', 'Mitwirkende') +

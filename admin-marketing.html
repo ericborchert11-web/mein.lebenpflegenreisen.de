@@ -103,7 +103,7 @@ function zeige(slug) {
   rahmen.title = s.titel;
   rahmen.setAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
   rahmen.setAttribute('referrerpolicy', 'no-referrer');
-  rahmen.setAttribute('allow', 'autoplay; fullscreen');  // Vorschau-Videos mit Ton
+  rahmen.setAttribute('allow', 'autoplay; fullscreen; clipboard-write');  // Vorschau-Videos mit Ton, Texte kopieren
   const html = String(s.html || '');
   rahmen.srcdoc = /<head[^>]*>/i.test(html)
     ? html.replace(/<head([^>]*)>/i, '<head$1>' + BRUECKE)

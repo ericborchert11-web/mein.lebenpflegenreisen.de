@@ -137,8 +137,10 @@ window.addEventListener('hashchange', () => {
     return;
   }
   if (!daten.length) { box.innerHTML = '<p class="mk-laden">Es sind noch keine Seiten eingespielt.</p>'; return; }
-  // Der Hub zuerst, danach alphabetisch.
-  SEITEN = daten.sort((a, b) => (a.slug === 'marketing-hub' ? -1 : b.slug === 'marketing-hub' ? 1 : a.slug.localeCompare(b.slug)));
+  // Feste Reihenfolge der Reiter: Uebersicht, Plan, dann je Kanal, zuletzt der Ablauf. Unbekannte Seiten hinten.
+  const REIHE = ['marketing-hub', 'instagram-jahresplan', 'instagram', 'instagram-beispiele', 'linkedin', 'content-workflow'];
+  const rang = s => { const i = REIHE.indexOf(s.slug); return i < 0 ? REIHE.length : i; };
+  SEITEN = daten.sort((a, b) => rang(a) - rang(b) || a.slug.localeCompare(b.slug));
   document.getElementById('mk-tabs').innerHTML = SEITEN.map(s =>
     `<button type="button" data-slug="${LPR_Layout.escapeHtml(s.slug).replace(/"/g, '&quot;')}" aria-pressed="false">${LPR_Layout.escapeHtml(s.titel)}</button>`).join('');
   document.querySelectorAll('#mk-tabs button').forEach(b => b.addEventListener('click', () => zeige(b.dataset.slug)));

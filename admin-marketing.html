@@ -137,8 +137,8 @@ window.addEventListener('hashchange', () => {
     return;
   }
   if (!daten.length) { box.innerHTML = '<p class="mk-laden">Es sind noch keine Seiten eingespielt.</p>'; return; }
-  // Feste Reihenfolge der Reiter: Uebersicht, Plan, dann je Kanal, zuletzt der Ablauf. Unbekannte Seiten hinten.
-  const REIHE = ['marketing-hub', 'instagram-jahresplan', 'instagram', 'instagram-beispiele', 'linkedin', 'content-workflow'];
+  // Feste Reihenfolge der Reiter: Uebersicht, Plan, Beispiele, Strategie, Ablauf. Unbekannte Seiten hinten.
+  const REIHE = ['marketing-hub', 'instagram-jahresplan', 'beispiele', 'instagram', 'content-workflow'];
   const rang = s => { const i = REIHE.indexOf(s.slug); return i < 0 ? REIHE.length : i; };
   SEITEN = daten.sort((a, b) => rang(a) - rang(b) || a.slug.localeCompare(b.slug));
   document.getElementById('mk-tabs').innerHTML = SEITEN.map(s =>

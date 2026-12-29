@@ -88,6 +88,12 @@ const BRUECKE = `<base target="_blank"><script>
 <\/script>`;
 
 let SEITEN = [];
+
+async function statiSenden() {
+  if (!rahmen) return;
+  const daten = await LPR.marketingStatusListe();
+  if (daten && rahmen) rahmen.contentWindow.postMessage({ lpr: 'stati', daten }, '*');
+}
 let rahmen = null;
 
 function zeige(slug) {
@@ -118,6 +124,16 @@ window.addEventListener('message', e => {
   if (d.lpr === 'hoehe' && Number.isFinite(d.h)) rahmen.style.height = Math.min(d.h, 60000) + 'px';
   if (d.lpr === 'sprung' && Number.isFinite(d.y)) {
     window.scrollTo({ top: rahmen.getBoundingClientRect().top + window.scrollY + d.y - 12, behavior: 'smooth' });
+  }
+  // Freigabe-Status: die Seite im Rahmen hat keine Sitzung, deshalb speichert die Portal-Seite.
+  if (d.lpr === 'bereit') statiSenden();
+  if (d.lpr === 'status' && typeof d.schluessel === 'string' && /^(ig|li):\d{4}-\d{2}-\d{2}$/.test(d.schluessel)
+      && ['offen', 'freigegeben', 'aendern', 'eingeplant', 'veroeffentlicht'].includes(d.status)) {
+    const notiz = typeof d.notiz === 'string' ? d.notiz.slice(0, 2000) : null;
+    LPR.marketingStatusSetzen(d.schluessel, d.status, notiz).then(ok => {
+      if (!ok) rahmen.contentWindow.postMessage({ lpr: 'statusfehler', schluessel: d.schluessel }, '*');
+      statiSenden();
+    });
   }
   if (d.lpr === 'seite' && typeof d.slug === 'string' && SEITEN.some(x => x.slug === d.slug)) {
     zeige(d.slug); window.scrollTo({ top: 0 });

@@ -6720,6 +6720,27 @@
     } catch(e) { console.error('[LPR] adminSeiten failed:', e); return null; }
   }
 
+  // Freigabe-Status der Social-Media-Beitraege (Marketing-Hub). Nur Vorstand (RLS).
+  async function marketingStatusListe() {
+    try {
+      const { data, error } = await (await sb())
+        .from('marketing_beitrag_status')
+        .select('schluessel,status,notiz,geaendert_am');
+      if (error) { console.error('[LPR] marketingStatusListe:', error); return null; }
+      return data || [];
+    } catch(e) { console.error('[LPR] marketingStatusListe failed:', e); return null; }
+  }
+
+  async function marketingStatusSetzen(schluessel, status, notiz) {
+    try {
+      const { error } = await (await sb())
+        .from('marketing_beitrag_status')
+        .upsert({ schluessel, status, notiz: notiz || null }, { onConflict: 'schluessel' });
+      if (error) { console.error('[LPR] marketingStatusSetzen:', error); return false; }
+      return true;
+    } catch(e) { console.error('[LPR] marketingStatusSetzen failed:', e); return false; }
+  }
+
   async function foerderListProgramme() {
     try {
       const { data, error } = await (await sb())
@@ -9190,7 +9211,7 @@
     meineAuslageEinreichen, meinenAuslageEntwurfEinreichen,
     uploadAuslageBelege, listAuslageBelege, zaehleAuslageBelege, auslageBelegUrl, deleteAuslageBeleg,
     // Fördermittel-Cockpit
-    playbookKapitel, adminSeiten,
+    playbookKapitel, adminSeiten, marketingStatusListe, marketingStatusSetzen,
     foerderListProgramme, foerderListAufgaben, foerderListNotizen,
     boardFehlbedarfNachtragen, boardOffeneDiensteAnlegen, boardOffeneKundendiensteAnlegen, boardOffeneDienste,
     boardOffenerDienstStatus, boardOffenerDienstLoeschen, boardOffenenDienstBesetzen, boardBuchungTauschen,

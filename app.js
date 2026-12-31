@@ -7533,7 +7533,7 @@
     if (rec.stufe_und_station !== undefined) row.stufe_und_station = !!rec.stufe_und_station;
     // Nur mitschicken, wenn gesetzt: andere Aufrufer kennen das Feld nicht.
     if (rec.nachweis_art !== undefined) {
-      if (!['keiner', 'digital', 'papier'].includes(rec.nachweis_art)) return { ok: false, error: 'Unbekannte Art des Zeitnachweises.' };
+      if (!['keiner', 'digital', 'papier', 'mail'].includes(rec.nachweis_art)) return { ok: false, error: 'Unbekannte Art des Zeitnachweises.' };
       row.nachweis_art = rec.nachweis_art;
     }
     try {

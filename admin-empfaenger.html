@@ -168,11 +168,14 @@
             <option value="keiner">keiner — Rechnung wie bisher, kein automatischer Versand</option>
             <option value="digital">digital (Einsatzdoku)</option>
             <option value="papier">Papier-Scan</option>
+            <option value="mail">nur Mail (Privatkunden, ohne Zeitnachweis)</option>
           </select></label>
         <p style="font-size:12px;color:var(--muted);margin:-6px 0 14px;">
           Bei „digital“ und „Papier-Scan“ lässt sich eine Rechnung erst mit vollständigem
           Zeitnachweis festschreiben. Danach gehen Rechnung und Zeitnachweis automatisch per
-          Mail an die Adressen oben, Kopie an finanzen@lebenpflegenreisen.de.</p>
+          Mail an die Adressen oben, Kopie an finanzen@lebenpflegenreisen.de. Bei „nur Mail“
+          geht die Rechnung nach dem Festschreiben ohne Zeitnachweis raus, der Mailtext ist das
+          Begleitschreiben.</p>
         <label class="f-lbl" id="f-detail-zeile" style="display:flex;gap:9px;align-items:flex-start;font-weight:600;">
           <input type="checkbox" id="f-detail" style="width:17px;height:17px;margin-top:1px;accent-color:var(--green-deep);">
           <span>Station und Stufe (T1/T2) auf Sammelrechnungen ausweisen
@@ -194,7 +197,7 @@
 </div>
 </main>
 
-<script src="app.js?v20261012b"></script>
+<script src="app.js?v20261231a"></script>
 <script src="layout.js"></script>
 <script>
 'use strict';
@@ -203,7 +206,7 @@ LPR_Layout.init({ page: 'empfaenger-admin' });
 
 let _recipients = [];
 // Kurzlabel in der Tabelle; 'keiner' bleibt unsichtbar.
-const NACHWEIS_KURZ = { digital: 'Versand mit Zeitnachweis (digital)', papier: 'Versand mit Zeitnachweis (Papier-Scan)' };
+const NACHWEIS_KURZ = { digital: 'Versand mit Zeitnachweis (digital)', papier: 'Versand mit Zeitnachweis (Papier-Scan)', mail: 'Versand per Mail (ohne Zeitnachweis)' };
 
 function detailBekannt() { return !_recipients.length || _recipients.some(x => 'stufe_und_station' in x); }
 function artBekannt() { return !_recipients.length || _recipients.some(x => 'nachweis_art' in x); }
@@ -296,7 +299,7 @@ async function saveForm() {
   const art = document.getElementById('f-nachweis').value;
   const fehlerEl = document.getElementById('f-email-fehler');
   let fehler = mailFehler(document.getElementById('f-email').value);
-  if (!fehler && art !== 'keiner' && !mails) fehler = 'Für den Versand mit Zeitnachweis ist mindestens eine Mailadresse nötig.';
+  if (!fehler && art !== 'keiner' && !mails) fehler = 'Für den automatischen Versand ist mindestens eine Mailadresse nötig.';
   fehlerEl.textContent = fehler; fehlerEl.hidden = !fehler;
   if (fehler) { document.getElementById('f-email').focus(); return; }
   const res = await LPR.saveRecipient({

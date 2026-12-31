@@ -273,7 +273,7 @@
 
 <script src="ust-ampel.js?v20261007a"></script>
 <script src="rechnung-hinweise.js?v20261007b"></script>
-<script src="app.js?v20261119a"></script>
+<script src="app.js?v20261231a"></script>
 <script src="druck-anpassen.js?v20260823a"></script>
 <script src="layout.js"></script>
 <script>
@@ -1300,12 +1300,19 @@ function znArt() {
     const r = _recipients.find(x => x.id === _inv.recipient_id);
     return (r && r.nachweis_art) || 'keiner';
   }
+  // 'mail' (Privatkunden): kein Zeitnachweis, die Datenbank meldet dafuer 'keiner'.
+  // Die Art steht deshalb nur am Empfaenger.
+  // Nach dem Festschreiben ist _recipient der eingefrorene Schnappschuss —
+  // die Art kommt deshalb aus dem mitgeladenen Empfaenger-Datensatz.
+  const rArt = (_inv && _inv.billing_recipients && _inv.billing_recipients.nachweis_art)
+    || (_recipient && _recipient.nachweis_art);
+  if (rArt === 'mail') return 'mail';
   if (_zn && _zn.art) return _zn.art;
   return 'keiner';
 }
 function versandPflicht() {
   const a = znArt();
-  return (a === 'digital' || a === 'papier') && !LPR.invoiceIsCredit(_inv);
+  return (a === 'digital' || a === 'papier' || a === 'mail') && !LPR.invoiceIsCredit(_inv);
 }
 
 async function zeitnachweisLaden() {
@@ -1398,6 +1405,9 @@ function renderRvPanel() {
         + (_uploadLaeuft ? 'Lädt hoch …' : (zn.pfad ? 'Anderen Scan hochladen' : 'Hochladen')) + '</button></div>'
         + '<p class="rv-klein" style="margin:6px 0 0;">Unterschriebener Stundenzettel als PDF, JPG oder PNG, höchstens 20 MB.</p>';
     }
+  }
+  if (znArt() === 'mail') {
+    inhalt = '<p class="rv-klein" style="margin:0;">Kein Zeitnachweis nötig. Die Mail an den Empfänger enthält den Text des Begleitschreibens, die Rechnung hängt als PDF an.</p>';
   }
   const nachweisBox = `<div class="rv-box${zn.art && !zn.vollstaendig && draft && !_znVeraltet ? ' warn' : ''}">
       <h2>Zeitnachweis</h2>${inhalt || '<p class="rv-klein" style="margin:0;">Stand wird geladen …</p>'}</div>`;

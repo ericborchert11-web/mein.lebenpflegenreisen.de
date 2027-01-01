@@ -1494,9 +1494,12 @@ async function renderSitzRateHint() {
     const rates = await window.LPR.getRates();
     // Seit 06.10.2026 je Stufe (T1/T2) statt je Schicht
     const t1 = rates['sitz_t1'], t2 = rates['sitz_t2'];
+    // Seit 01.01.2027 einheitlich (Beschluss MV): gleiche Saetze nur einmal nennen
     el.textContent = (t1 && t2 && t1.amount != null && t2.amount != null)
-      ? ' (' + window.LPR.formatEUR(Number(t1.amount)) + ' in Stufe T1, '
-          + window.LPR.formatEUR(Number(t2.amount)) + ' in Stufe T2 pro Dienst)'
+      ? (Number(t1.amount) === Number(t2.amount)
+          ? ' (' + window.LPR.formatEUR(Number(t1.amount)) + ' pro Dienst)'
+          : ' (' + window.LPR.formatEUR(Number(t1.amount)) + ' in Stufe T1, '
+              + window.LPR.formatEUR(Number(t2.amount)) + ' in Stufe T2 pro Dienst)')
       : '';
   } catch (e) { /* Betrag bleibt unerwähnt */ }
 }
